@@ -77,6 +77,62 @@ CREATE TABLE IF NOT EXISTS audit_log (
     result_summary TEXT
 );
 
+CREATE TABLE IF NOT EXISTS approval_keys (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    public_key TEXT NOT NULL,
+    salt TEXT NOT NULL,
+    scrypt_n INTEGER NOT NULL,
+    scrypt_r INTEGER NOT NULL,
+    scrypt_p INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS approval_lockout (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    failed_count INTEGER NOT NULL DEFAULT 0,
+    locked_until TEXT
+);
+
+CREATE TABLE IF NOT EXISTS approval_requests (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    expires_at TEXT NOT NULL,
+    device TEXT NOT NULL,
+    tier INTEGER NOT NULL CHECK (tier IN (2, 3)),
+    command TEXT NOT NULL,
+    command_sha256 TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending', 'approved', 'used', 'expired', 'denied')),
+    audit_id INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS approvals (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    request_id INTEGER NOT NULL UNIQUE REFERENCES approval_requests(id),
+    approved_at TEXT NOT NULL DEFAULT (datetime('now')),
+    payload TEXT NOT NULL,
+    signature TEXT NOT NULL,
+    used_at TEXT
+);
+
+CREATE TRIGGER IF NOT EXISTS approval_requests_bound_fields
+BEFORE UPDATE OF device, tier, command, command_sha256, expires_at ON approval_requests
+BEGIN
+    SELECT RAISE(ABORT, 'approval request fields are immutable');
+END;
+
+CREATE TRIGGER IF NOT EXISTS approvals_bound_fields
+BEFORE UPDATE OF request_id, approved_at, payload, signature ON approvals
+BEGIN
+    SELECT RAISE(ABORT, 'approval fields are immutable');
+END;
+
+CREATE TRIGGER IF NOT EXISTS approvals_no_delete
+BEFORE DELETE ON approvals
+BEGIN
+    SELECT RAISE(ABORT, 'approvals cannot be deleted');
+END;
+
 CREATE INDEX IF NOT EXISTS idx_steps_case ON steps(case_id);
 CREATE INDEX IF NOT EXISTS idx_cases_status ON cases(status);
 
