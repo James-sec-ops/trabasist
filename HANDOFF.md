@@ -1,6 +1,6 @@
 # Trabasist V2 handoff
 
-Last updated: 19 Nov 2026, end of Phase 1. Read this first in every new phase chat, together with the scope
+Last updated: 21 Nov 2026, end of Phase 2. Read this first in every new phase chat, together with the scope
 (Trabasist_V2_Scope.md v0.2 in the V2 project).
 
 ## Where things stand
@@ -122,20 +122,78 @@ Notes:
 - Still open from Phase 0: test_wrong_hostkey prints FAIL but exits 0; tests need a proper runner; 1.0.x add_device
   only offers linux; Windows memory, services and eventlog need the Administrator account (Phase 4).
 
-## Next: Phase 2 - approval outside the chat
-Scope sections 5.2 and 7. Claude can request a Tier 3 action but cannot approve it. The owner approves in a separate
-terminal command that shows the exact command and device. An approval covers one command on one device, runs once and
-expires. It cannot be given through the MCP server, and text from devices, logs or web pages cannot trigger one.
-Optional: approve a written change plan as a whole, with a check after each step, stopping on failure or deviation.
-Checks (scope section 9): a Tier 3 command without approval, an expired approval, a reused approval, an approval for
-a different command or device, and an injection attempt through device output must all be refused and logged.
-- Phase 1 supplies the inputs: Classification, Decision with needs_approval, and audit columns for decision and tag.
-- Open design questions: where pending requests and approvals are stored (an approvals table in the same database is
-  the likely answer); how an approval is bound to the exact command text, device and tier (a hash over those fields);
-  how long it lives; how a row is proved to come from the approval command and not from anything else that can write
-  the database (for example a signature using a secret in .env); how Claude files a request (check_device_command
-  could create the pending request when the decision is needs_approval); what the approval command shows and asks for.
-- The approval module must not be imported by server.py and must not appear as an MCP tool.
-- Execution of free-form commands still does not exist. Phase 2 is built and tested with a fake executor. The first
-  real execution is Phase 3 (Linux, sudo on Kali).
-- Before Phase 3 the Kali account needs a longer password, because it gets elevated rights.
+## Phase 2 - done (21 Nov 2026)
+Commits on v2 since the Phase 1 handoff:
+  29d51c7 Phase 2 step 1: approval tables, immutability triggers, schema tests
+  92b935e Phase 2 step 2: approval signing, verification, lockout, tests
+  a19f0dc Phase 2 step 2: fix import check to tolerate BOM
+  b538cb2 Phase 2 step 3: check_device_command files pending approval requests
+  d7e589e Phase 2 step 4: approve.py owner approval command
+  8894620 Phase 2 step 5: audit approval checks, end-to-end approval tests
+
+Decisions (owner, 19-21 Nov):
+- Approval is proved by a long passphrase only (at least 16 characters, several random words). No short PIN and no
+  .env secret. The owner may change the security method later.
+- Approval lifetime is 5 minutes, and a request expires with it.
+- Lockout: 5 wrong passphrases lock approving for 3 minutes. Counter and lock time are stored in the database.
+- scrypt cost is N=2^18, r=8, p=1 (256 MiB, about 1.4 s on the owner's PC). The cost is stored with the key.
+- Plan approval (optional in scope 5.2) is deferred. It only makes sense once real execution exists.
+- approve.py is run by path for now. An installed trabasist-approve command belongs to Phase 7.
+
+What exists now:
+- db.py: tables approval_keys (one row: public key, salt, scrypt settings), approval_lockout (one row),
+  approval_requests (device, tier 2 or 3, exact command, SHA-256, status, expiry) and approvals (payload,
+  signature, used_at). Triggers make the bound fields immutable and approvals undeletable. Old databases pick the
+  tables up through init_db.
+- approval_verify.py: public key only. verify_approval(request_id, device, tier, command) checks the pin file, the
+  request, expiry, device, tier, command hash, payload and Ed25519 signature, then marks the approval used in one
+  transaction. It never raises and every refusal or use is written to the audit log with a code (approval:ok,
+  approval:used, approval:expired, approval:command-mismatch, approval:device-mismatch, approval:tier-mismatch,
+  approval:no-approval, approval:bad-signature, approval:tampered, approval:pin-mismatch, and so on).
+- approval_signer.py: passphrase -> scrypt -> Ed25519 key, sign_request, setup_key, lockout. Only approve.py and
+  the tests import it. A test fails if anything in trabasist_server imports it or approve.py.
+- approval_request.py: create_request files a pending request. Same device, tier and command is reused while
+  pending. At most 20 pending, commands over 2000 characters get no request, expired ones are marked expired.
+- check_device_command: when the decision is needs_approval it files a request and returns approval_request_id,
+  approval_expires_at and approval_note. It still runs nothing.
+- approve.py (project root): --set-passphrase, --list, ID (review and approve), --deny ID. Hidden prompt, empty
+  answer cancels, commands with control or non-ASCII characters are shown escaped with a warning.
+- The public key fingerprint is also saved to ~/.trabasist/approval_key.sha256. A key swapped in the database
+  without that file is refused (approval:pin-mismatch).
+
+Test baseline (21 Nov 2026), all passing:
+- approval_e2e 26, approve_cli 24, approval_request 22, approval_core 35, approvals_schema 19, step4_wiring 31,
+  server_tools 17. The new tests set sys.path themselves and use a small scrypt cost (2^10).
+- The e2e test uses a fake executor and a patched _find_device, so no real device is touched.
+
+Known limits (say them in the README):
+- The pin file raises the bar but is not absolute. Someone who can write both the database and the pin file, or edit
+  the code, can swap the key. It protects against attacks through the tools or the database, not full control of the PC.
+- Lockout slows guessing through approve.py only. Guessing offline from a copied database is slowed by scrypt and
+  stopped by passphrase length.
+- Lockout is global, not per request.
+- The real passphrase is not set yet (set it with python approve.py --set-passphrase, see the live check below).
+
+Notes:
+- add_device.py (a Phase 0 file) starts with a BOM. Harmless, but tests that parse source files must read with
+  utf-8-sig.
+- In PowerShell, python -c with double quotes inside breaks, and relative paths in [IO.File] calls resolve against
+  the wrong folder. Write scripts to files and run them with python, as the patch scripts do.
+- Still open from earlier: test_wrong_hostkey prints FAIL but exits 0; tests need a proper runner; add_device only
+  offers linux; Windows memory, services and eventlog need the Administrator account (Phase 4).
+
+## Next: Phase 3 - Linux execution with sudo (Kali first)
+Scope section 5.3. This is the first phase that changes a device.
+- Phase 2 supplies the gate. The executor must call verify_approval(request_id, device, tier, command) with consume
+  on, immediately before sending the command, and send exactly the command that was approved.
+- Tier 1 runs automatically. Tier 2 runs on lab devices with change mode on, and needs approval on production.
+  Tier 3 always needs approval. The policy decision comes from policy.decide as in Phase 1.
+- The executor must take a configuration backup before the first change in a session (where practical on Linux).
+- No shell=True, send the command to the device as given, audit every run with tier, approval and result.
+- Open design questions: how a free-form command is passed to the device over SSH (exec channel, one command, no
+  PTY), how sudo is invoked (sudo -n so it never prompts, with a sudoers entry for the Trabasist account only),
+  how the executor takes request_id (an extra argument on a new run tool, so Claude names the request it was
+  given), timeouts and output size limits, and what a failed command records.
+- Before Phase 3 the Kali account needs a longer password, and the sudoers entry has to be configured by the admin.
+- Checks: protected log read works, a Tier 2 change runs on the lab VM, a Tier 3 command waits for approval and runs
+  only after approve.py, and reused, expired or altered approvals are refused and logged.
