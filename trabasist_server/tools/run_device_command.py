@@ -112,6 +112,10 @@ def check_device_command(device, command) -> dict:
     summary = (f"{decision.action.upper()}: {decision.reason} "
                f"(tier {cls.tier}, {cls.rule}); not executed")
     audit_id = write_audit(CHECK_TOOL, dev.name, tried, summary, **_meta(dev, cls, decision))
+    approval = {}
+    if decision.action == "needs_approval":
+        from trabasist_server.approval_request import create_request
+        approval = create_request(dev.name, cls.tier, tried)
     return {
         "status": "checked",
         "device": dev.name,
@@ -127,4 +131,5 @@ def check_device_command(device, command) -> dict:
                  "For read-only checks use run_device_command with a command name."),
         "audit_id": audit_id,
         "step_id": None,
+        **approval,
     }
