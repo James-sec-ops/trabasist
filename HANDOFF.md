@@ -139,6 +139,11 @@ Decisions (owner, 19-21 Nov):
 - scrypt cost is N=2^18, r=8, p=1 (256 MiB, about 1.4 s on the owner's PC). The cost is stored with the key.
 - Plan approval (optional in scope 5.2) is deferred. It only makes sense once real execution exists.
 - approve.py is run by path for now. An installed trabasist-approve command belongs to Phase 7.
+- Approval convenience (owner, 21 Nov): keep a terminal open in the project folder now. Plan approval comes
+  after single-command execution is proven, late in Phase 3 or in Phase 4, and must exist before Phase 5
+  (the MikroTik build is one approved plan). A --watch mode for approve.py comes in Phase 7 with the installed command.
+- Live check (21 Nov): kali-lab set to lab with change mode on. Claude got a request for reboot, Tier 2
+  systemctl restart nginx was allowed with no request, and Claude could not approve. winserver1 stays production.
 
 What exists now:
 - db.py: tables approval_keys (one row: public key, salt, scrypt settings), approval_lockout (one row),
