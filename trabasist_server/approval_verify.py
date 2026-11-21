@@ -15,6 +15,7 @@ from nacl.exceptions import BadSignatureError
 from nacl.signing import VerifyKey
 
 from trabasist_server.db import get_connection, init_db
+from trabasist_server.tools.audit import write_audit
 
 TIME_FORMAT = "%Y-%m-%d %H:%M:%S"
 PAYLOAD_VERSION = 1
@@ -113,7 +114,7 @@ def _check(conn, request_id, device, tier, command, now):
     return Verdict(True, "approval:ok", "Approved by the owner.")
 
 
-def verify_approval(request_id, device, tier, command, *, conn=None, now=None, consume=True):
+def _verify_inner(request_id, device, tier, command, *, conn=None, now=None, consume=True):
     """Check one approval and, if it is good, mark it used. Never raises; refuses on any doubt."""
     if _bad_input(request_id, device, tier, command):
         return _refuse("approval:bad-input", "Invalid approval check input.")
@@ -144,3 +145,17 @@ def verify_approval(request_id, device, tier, command, *, conn=None, now=None, c
     finally:
         if own:
             conn.close()
+
+
+def verify_approval(request_id, device, tier, command, *, conn=None, now=None, consume=True):
+    """Check one approval and, if it is good, mark it used. Every refusal and every use is audited."""
+    verdict = _verify_inner(request_id, device, tier, command, conn=conn, now=now, consume=consume)
+    if consume or not verdict.ok:
+        try:
+            rid = request_id if isinstance(request_id, int) and not isinstance(request_id, bool) else "?"
+            write_audit("approval", device if isinstance(device, str) else "-",
+                        "request %s" % rid, "approval check: %s" % verdict.reason,
+                        decision=verdict.code)
+        except Exception:
+            pass
+    return verdict
