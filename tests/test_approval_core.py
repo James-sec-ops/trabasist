@@ -215,7 +215,7 @@ offenders = []
 for path in (ROOT / "trabasist_server").rglob("*.py"):
     if path.name == "approval_signer.py":
         continue
-    tree = ast.parse(path.read_text(encoding="utf-8", errors="ignore"))
+    tree = ast.parse(path.read_text(encoding="utf-8-sig", errors="ignore"))
     for node in ast.walk(tree):
         names = []
         if isinstance(node, ast.Import):
