@@ -1,0 +1,112 @@
+"""Phase 3 step 2: run a free-form command on a Linux device, behind the gates.
+
+Order: validate inputs, find the device, classify, policy gate, approval, audit intent,
+send, redact, record. Nothing is sent unless the policy says allow, or the owner's
+one-time approval for exactly this device, tier and command verifies and is consumed.
+sudo is a flag: it is added by ssh_conn.run_exec at send time and is never part of the
+text that is classified or approved.
+"""
+from trabasist_server.redact import redact
+from trabasist_server.tools import run_device_command as rd
+from trabasist_server.tools import ssh_conn
+from trabasist_server.tools.audit import write_audit
+from trabasist_server.tools.classifier import classify
+from trabasist_server.tools.diag_common import check_case_open, record_diagnostic
+from trabasist_server.tools.inventory import get_credentials, InventoryError
+from trabasist_server.tools.policy import ALLOW, NEEDS_APPROVAL, decide
+
+TOOL = "execute_device_command"
+
+
+def _fail(status, dev, command, reason, meta, cls, **extra):
+    meta = dict(meta)
+    if status == "refused":
+        meta["decision"] = "refused"
+    res = rd._problem(status, dev.name, command, reason, command, tool=TOOL, **meta)
+    res.update(tier=cls.tier, rule=cls.rule, executed=False, **extra)
+    return res
+
+
+def execute_device_command(device, command, request_id=None, sudo=False, case_id=None) -> dict:
+    """Run one free-form command if, and only if, the gates allow it."""
+    check_case_open(case_id)
+    tried = str(command)
+
+    def bad(reason):
+        return rd._problem("refused", device, tried, reason, tried, tool=TOOL)
+
+    if not isinstance(command, str) or not command:
+        return bad("command must be non-empty text")
+    if not isinstance(sudo, bool):
+        return bad("sudo must be true or false")
+    if request_id is not None and (isinstance(request_id, bool) or not isinstance(request_id, int)):
+        return bad("request_id must be a whole number")
+    if any(ch in command for ch in "\r\n\x00"):
+        return bad("command must be a single line")
+
+    try:
+        dev = rd._find_device(device)
+    except InventoryError as exc:
+        return bad(str(exc))
+
+    if dev.platform != "linux":
+        return rd._problem("refused", dev.name, command,
+                           "free-form execution is only available for Linux devices so far",
+                           command, tool=TOOL, **rd._meta(dev))
+
+    cls = classify(dev.platform, command)
+    decision = decide(cls, dev.tag, dev.change_mode)
+    meta = rd._meta(dev, cls, decision)
+
+    approval_used = False
+    if decision.action == NEEDS_APPROVAL:
+        if request_id is None:
+            from trabasist_server.approval_request import create_request
+            approval = create_request(dev.name, cls.tier, command)
+            audit_id = write_audit(
+                TOOL, dev.name, command,
+                f"NEEDS_APPROVAL: {decision.reason} (tier {cls.tier}, {cls.rule}); not executed",
+                **meta)
+            return {
+                "status": "needs_approval", "device": dev.name,
+                "command": redact(command)[:rd._MAX_FIELD],
+                "tier": cls.tier, "rule": cls.rule, "decision": decision.action,
+                "reason": decision.reason, "executed": False,
+                "note": ("Not executed. The owner must approve this request in a separate "
+                         "terminal with approve.py, then call this tool again with the "
+                         "approval_request_id."),
+                "audit_id": audit_id, "step_id": None, **approval,
+            }
+        from trabasist_server.approval_verify import verify_approval
+        verdict = verify_approval(request_id, dev.name, cls.tier, command)
+        if not verdict.ok:
+            return _fail("refused", dev, command,
+                         f"approval not valid ({verdict.code})", meta, cls)
+        approval_used = True
+    elif decision.action != ALLOW:
+        return _fail("refused", dev, command, decision.reason, meta, cls)
+
+    write_audit(
+        TOOL, dev.name, command,
+        f"RUNNING: tier {cls.tier} ({cls.rule}); sudo={sudo}; "
+        f"approval request {request_id if approval_used else 'none'}",
+        **meta)
+
+    try:
+        creds = get_credentials(dev.credentials)
+        output = ssh_conn.run_exec(dev, creds, command, sudo=sudo)
+    except (InventoryError, ssh_conn.DeviceConnectionError) as exc:
+        reason = str(exc)
+        if approval_used:
+            reason += " (the approval was consumed; a new request is needed to retry)"
+        return _fail("failed", dev, command, reason, meta, cls, approval_used=approval_used)
+
+    output = redact(output) or ""
+    rec = record_diagnostic(TOOL, dev.name, command, output, case_id, meta=meta)
+    return {
+        "status": "ok", "device": dev.name, "command": command, "sudo": sudo,
+        "tier": cls.tier, "rule": cls.rule, "decision": decision.action,
+        "approval_used": approval_used, "executed": True, "output": output,
+        "audit_id": rec["audit_id"],
+        "step_id": rec["step"]["step_id"] if rec["step"] else None,
+    }
