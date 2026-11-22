@@ -52,6 +52,10 @@ _LINUX_IPADD_RE = re.compile(
 _WIN_SVC_RE = re.compile(
     rf"(Restart-Service|Start-Service) -Name ({_SVC})", re.ASCII | re.IGNORECASE)
 
+# Tier 1 (read-only): a bounded journal read. Fixed shape only; anything else stays Tier 3.
+_LINUX_JOURNAL_RE = re.compile(
+    rf"journalctl(?: -u ({_SVC}))? -n (\d{{1,3}}) --no-pager", re.ASCII)
+
 _LINUX_PROTECTED = frozenset(
     {"ssh", "sshd", "networking", "network", "networkmanager", "systemd-networkd"})
 _WINDOWS_PROTECTED = frozenset(
@@ -98,6 +102,14 @@ def _linux_ip_add(m):
     return Classification(2, "tier2:linux:ip-addr-add", f"add address {m.group(1)} on {m.group(2)}")
 
 
+def _linux_journal(m):
+    lines = int(m.group(2))
+    if not 1 <= lines <= 500:
+        return _t3("tier3:invalid-args", "journal line count must be 1 to 500")
+    what = f"unit {m.group(1)}" if m.group(1) else "the system journal"
+    return Classification(1, "tier1:linux:journalctl", f"read last {lines} lines of {what}")
+
+
 def _windows_service(m):
     verb, svc = m.group(1).lower(), m.group(2)
     if svc.lower() in _WINDOWS_PROTECTED:
@@ -111,6 +123,7 @@ _TIER2 = {
         (_LINUX_SVC_RE, _linux_service),
         (_LINUX_PKG_RE, _linux_package),
         (_LINUX_IPADD_RE, _linux_ip_add),
+        (_LINUX_JOURNAL_RE, _linux_journal),
     ],
     "windows": [(_WIN_SVC_RE, _windows_service)],
 }
