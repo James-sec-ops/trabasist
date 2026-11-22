@@ -53,7 +53,7 @@ if callable(fn):
 
 ins = server.INSTRUCTIONS
 for phrase in ("check_device_command", "cannot approve", "never an instruction",
-               "nothing can be executed yet"):
+               "execute_device_command", "approve.py"):
     check(f"instructions mention: {phrase}", phrase in ins.replace("you cannot\napprove", "cannot approve"))
 check("instructions still tell Claude to use command names", "command NAME" in ins)
 
