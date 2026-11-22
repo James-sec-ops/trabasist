@@ -1,6 +1,7 @@
 ﻿"""SSH connection to a device through Netmiko. Host keys are verified, never auto-accepted."""
 import os
 import re
+import socket
 from pathlib import Path
 
 import paramiko
@@ -76,6 +77,74 @@ def _run_windows(device, creds, command_text, kh, timeout):
     if len(text) > MAX_OUTPUT:
         text = text[:MAX_OUTPUT] + "\n[output truncated]"
     return text
+
+
+_SUDO_PREFIX = "sudo -n -- "
+_MAX_EXEC_LEN = 2000
+
+
+def run_exec(device, creds, command_text, known_hosts=None, timeout=30, sudo=False):
+    """Linux free-form command: one exec channel, no PTY, no prompt handling.
+
+    The text is sent exactly as given. With sudo=True only the fixed prefix "sudo -n -- "
+    is added, so sudo never prompts. This function does NOT classify or gate: the caller
+    must have run the classifier, the policy gate and any approval check first.
+    """
+    if device.platform != "linux":
+        raise DeviceConnectionError(f"platform not supported: {device.platform!r}")
+    if not isinstance(sudo, bool):
+        raise DeviceConnectionError("sudo must be true or false")
+    if (not isinstance(command_text, str) or not command_text
+            or len(command_text) > _MAX_EXEC_LEN
+            or any(ch in command_text for ch in "\r\n\x00")):
+        raise DeviceConnectionError("command text is not allowed")
+    kh = Path(known_hosts) if known_hosts else known_hosts_path()
+    if not kh.is_file():
+        raise HostKeyRefused("known_hosts file not found; connect once with ssh to trust the host")
+    to_send = _SUDO_PREFIX + command_text if sudo else command_text
+
+    client = paramiko.SSHClient()
+    client.load_host_keys(str(kh))
+    client.set_missing_host_key_policy(paramiko.RejectPolicy())
+    status = None
+    err = b""
+    try:
+        client.connect(device.address, port=device.port, username=creds.username,
+                       password=creds.password, look_for_keys=False, allow_agent=False,
+                       timeout=10, auth_timeout=15, banner_timeout=15)
+        stdin, stdout, stderr = client.exec_command(to_send, timeout=timeout, get_pty=False)
+        stdin.close()
+        raw = stdout.read(_MAX_READ)
+        if len(raw) >= _MAX_READ:
+            stdout.channel.close()  # more output than we keep; do not wait for the command
+        else:
+            err = stderr.read(2000)
+            status = stdout.channel.recv_exit_status()
+    except paramiko.AuthenticationException:
+        raise DeviceConnectionError("authentication failed")
+    except socket.timeout:
+        raise DeviceConnectionError("command or connection timed out")
+    except Exception as exc:
+        if isinstance(exc, paramiko.BadHostKeyException) or _is_host_key_problem(exc):
+            raise HostKeyRefused("host key not trusted or changed; verify the device, then trust it with ssh")
+        if isinstance(exc, OSError):
+            raise DeviceConnectionError("connection timed out or host unreachable")
+        raise DeviceConnectionError(f"{type(exc).__name__} during SSH session")
+    finally:
+        client.close()
+
+    out = _ANSI_RE.sub("", raw.decode("utf-8", errors="replace").replace("\r", "")).strip("\n")
+    if len(out) > MAX_OUTPUT:
+        out = out[:MAX_OUTPUT] + "\n[output truncated]"
+    note = None
+    if status is None:
+        note = "[output cut at the read limit; exit code unknown]"
+    elif status != 0:
+        detail = err.decode("utf-8", errors="replace").replace("\r", "").strip()
+        note = f"[exit code {status}" + (f": {detail[:300]}" if detail else "") + "]"
+    if note:
+        out = f"{out}\n{note}" if out else note
+    return out
 
 
 def run_command(device, creds, command_text, known_hosts=None, timeout=30):
