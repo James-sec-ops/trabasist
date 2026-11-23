@@ -59,10 +59,12 @@ def execute_device_command(device, command, request_id=None, sudo=False, case_id
     meta = rd._meta(dev, cls, decision)
 
     approval_used = False
+    # sudo is part of what the owner approves: file and verify "sudo <command>"
+    approval_text = "sudo " + command if sudo else command
     if decision.action == NEEDS_APPROVAL:
         if request_id is None:
             from trabasist_server.approval_request import create_request
-            approval = create_request(dev.name, cls.tier, command)
+            approval = create_request(dev.name, cls.tier, approval_text)
             audit_id = write_audit(
                 TOOL, dev.name, command,
                 f"NEEDS_APPROVAL: {decision.reason} (tier {cls.tier}, {cls.rule}); not executed",
@@ -78,7 +80,7 @@ def execute_device_command(device, command, request_id=None, sudo=False, case_id
                 "audit_id": audit_id, "step_id": None, **approval,
             }
         from trabasist_server.approval_verify import verify_approval
-        verdict = verify_approval(request_id, dev.name, cls.tier, command)
+        verdict = verify_approval(request_id, dev.name, cls.tier, approval_text)
         if not verdict.ok:
             return _fail("refused", dev, command,
                          f"approval not valid ({verdict.code})", meta, cls)

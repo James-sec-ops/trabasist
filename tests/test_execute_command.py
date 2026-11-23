@@ -88,11 +88,11 @@ check("sudo is a flag, the command text is unchanged",
 
 # B. Tier 3 flow on lab
 n = len(calls)
-r = run("reboot")
+r = run("reboot", sudo=True)
 rid = r.get("approval_request_id")
 check("Tier 3 without request_id files a request and runs nothing",
       r["status"] == "needs_approval" and rid and r["executed"] is False and len(calls) == n)
-r = run("reboot", request_id=rid)
+r = run("reboot", request_id=rid, sudo=True)
 check("unapproved request refused, nothing sent", r["status"] == "refused" and len(calls) == n)
 check("owner approves", approve_it(rid) == 0)
 r = run("reboot", request_id=rid, sudo=True)
@@ -178,6 +178,22 @@ fail_with[0] = None
 n = len(calls)
 r = run("reboot", request_id=rid4)
 check("retry with the spent approval refused", r["status"] == "refused" and len(calls) == n)
+
+# M. sudo is part of what is approved
+set_dev()
+ridp = run("touch /tmp/a")["approval_request_id"]
+approve_it(ridp)
+n = len(calls)
+r = run("touch /tmp/a", request_id=ridp, sudo=True)
+check("approval for a plain command cannot be used with sudo", r["status"] == "refused" and len(calls) == n)
+ridq = run("touch /tmp/b", sudo=True)["approval_request_id"]
+approve_it(ridq)
+r = run("touch /tmp/b", request_id=ridq)
+check("approval for a sudo command cannot be used without sudo", r["status"] == "refused" and len(calls) == n)
+r = run("touch /tmp/b", request_id=ridq, sudo=True)
+check("sudo approval runs with sudo", r["status"] == "ok" and calls[-1] == ("touch /tmp/b", True))
+r = run("touch /tmp/b", request_id=ridq, sudo=True)
+check("sudo approval cannot be reused", r["status"] == "refused")
 
 # L. audit trail
 rows = [x[0] for x in c.execute(
