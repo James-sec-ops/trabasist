@@ -23,8 +23,9 @@ def check(name, ok):
 
 check("tool exists", callable(getattr(server, "execute_device_command", None)))
 sig = inspect.signature(server.execute_device_command)
-check("signature", list(sig.parameters) == ["device", "command", "request_id", "sudo", "case_id"])
+check("signature", list(sig.parameters) == ["device", "command", "approval_request_id", "sudo", "case_id"])
 check("sudo defaults to false", sig.parameters["sudo"].default is False)
+check("instructions use the same name as the parameter", "call it again with that approval_request_id" in server.INSTRUCTIONS)
 
 real = server._execute_device_command
 server._execute_device_command = lambda *a: ("called", a)
