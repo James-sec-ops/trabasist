@@ -127,8 +127,9 @@ def check_device_command(device, command) -> dict:
         "decision_code": decision.code,
         "reason": decision.reason,
         "executed": False,
-        "note": ("Nothing was executed. Free-form execution is not available yet. "
-                 "For read-only checks use run_device_command with a command name."),
+        "note": ("Nothing was executed. To run a command the policy allows, use "
+                 "execute_device_command with the same text. For read-only checks use "
+                 "run_device_command with a command name."),
         "audit_id": audit_id,
         "step_id": None,
         **approval,
