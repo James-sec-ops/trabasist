@@ -115,6 +115,35 @@ CREATE TABLE IF NOT EXISTS approvals (
     used_at TEXT
 );
 
+CREATE TABLE IF NOT EXISTS plans (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    device TEXT NOT NULL,
+    request_id INTEGER NOT NULL UNIQUE REFERENCES approval_requests(id),
+    plan_sha256 TEXT NOT NULL,
+    tier INTEGER NOT NULL CHECK (tier IN (2, 3)),
+    steps TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'new'
+        CHECK (status IN ('new', 'running', 'paused', 'done')),
+    next_step INTEGER NOT NULL DEFAULT 0,
+    inflight INTEGER NOT NULL DEFAULT 0 CHECK (inflight IN (0, 1)),
+    results TEXT NOT NULL DEFAULT '[]',
+    case_id INTEGER,
+    parent_plan_id INTEGER REFERENCES plans(id)
+);
+
+CREATE TRIGGER IF NOT EXISTS plans_bound_fields
+BEFORE UPDATE OF device, request_id, plan_sha256, tier, steps, parent_plan_id ON plans
+BEGIN
+    SELECT RAISE(ABORT, 'plan fields are immutable');
+END;
+
+CREATE TRIGGER IF NOT EXISTS plans_no_delete
+BEFORE DELETE ON plans
+BEGIN
+    SELECT RAISE(ABORT, 'plans cannot be deleted');
+END;
+
 CREATE TRIGGER IF NOT EXISTS approval_requests_bound_fields
 BEFORE UPDATE OF device, tier, command, command_sha256, expires_at ON approval_requests
 BEGIN

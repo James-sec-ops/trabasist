@@ -19,15 +19,16 @@ def _result(request_id=None, expires_at=None, note=""):
             "approval_note": note}
 
 
-def create_request(device, tier, command, *, conn=None, now=None):
+def create_request(device, tier, command, *, conn=None, now=None, ttl_seconds=None, max_chars=None):
     """Return a dict with approval_request_id, approval_expires_at and approval_note. Never raises."""
     if (not isinstance(device, str) or not device.strip()
             or isinstance(tier, bool) or not isinstance(tier, int) or tier not in (2, 3)
             or not isinstance(command, str) or not command.strip()):
         return _result(note="No approval request was filed: invalid input.")
-    if len(command) > MAX_COMMAND_CHARS:
+    limit = max_chars or MAX_COMMAND_CHARS
+    if len(command) > limit:
         return _result(note="No approval request was filed: the command is longer than %d characters."
-                       % MAX_COMMAND_CHARS)
+                       % limit)
     now = now or utcnow()
     sha = command_sha256(command)
     own = conn is None
@@ -54,7 +55,7 @@ def create_request(device, tier, command, *, conn=None, now=None):
                     conn.rollback()
                     return _result(note="No approval request was filed: too many requests are "
                                         "waiting. The owner should clear or wait for them to expire.")
-                expires_at = fmt_time(now + timedelta(seconds=APPROVAL_TTL_SECONDS))
+                expires_at = fmt_time(now + timedelta(seconds=ttl_seconds or APPROVAL_TTL_SECONDS))
                 cur = conn.execute(
                     "INSERT INTO approval_requests (expires_at, device, tier, command, command_sha256) "
                     "VALUES (?, ?, ?, ?, ?)", (expires_at, device, tier, command, sha))
