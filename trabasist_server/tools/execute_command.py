@@ -1,10 +1,12 @@
-"""Phase 3 step 2: run a free-form command on a Linux device, behind the gates.
+"""Phase 3 and 4: run a free-form command on a Linux or Windows device, behind the gates.
 
 Order: validate inputs, find the device, classify, policy gate, approval, audit intent,
 send, redact, record. Nothing is sent unless the policy says allow, or the owner's
 one-time approval for exactly this device, tier and command verifies and is consumed.
-sudo is a flag: it is added by ssh_conn.run_exec at send time and is never part of the
-text that is classified or approved.
+sudo (Linux only) is a flag: the command is classified without it, and the approval is
+filed and checked on "sudo <command>". It is added by ssh_conn.run_exec at send time.
+Windows devices refuse sudo, and text that cannot reach PowerShell exactly as given is
+refused before any request is filed.
 """
 from trabasist_server.redact import redact
 from trabasist_server.tools import run_device_command as rd
@@ -27,7 +29,7 @@ def _fail(status, dev, command, reason, meta, cls, **extra):
     return res
 
 
-def execute_device_command(device, command, request_id=None, sudo=False, case_id=None) -> dict:
+def execute_device_command(device, command, approval_request_id=None, sudo=False, case_id=None) -> dict:
     """Run one free-form command if, and only if, the gates allow it."""
     check_case_open(case_id)
     tried = str(command)
@@ -39,8 +41,8 @@ def execute_device_command(device, command, request_id=None, sudo=False, case_id
         return bad("command must be non-empty text")
     if not isinstance(sudo, bool):
         return bad("sudo must be true or false")
-    if request_id is not None and (isinstance(request_id, bool) or not isinstance(request_id, int)):
-        return bad("request_id must be a whole number")
+    if approval_request_id is not None and (isinstance(approval_request_id, bool) or not isinstance(approval_request_id, int)):
+        return bad("approval_request_id must be a whole number")
     if any(ch in command for ch in "\r\n\x00"):
         return bad("command must be a single line")
 
@@ -49,10 +51,21 @@ def execute_device_command(device, command, request_id=None, sudo=False, case_id
     except InventoryError as exc:
         return bad(str(exc))
 
-    if dev.platform != "linux":
+    if dev.platform not in ("linux", "windows"):
         return rd._problem("refused", dev.name, command,
-                           "free-form execution is only available for Linux devices so far",
+                           f"free-form execution is not available for {dev.platform} devices yet",
                            command, tool=TOOL, **rd._meta(dev))
+    if dev.platform == "windows":
+        if sudo:
+            return rd._problem("refused", dev.name, command,
+                               "sudo does not apply to Windows devices",
+                               command, tool=TOOL, **rd._meta(dev))
+        if not ssh_conn.windows_text_ok(command):
+            return rd._problem(
+                "refused", dev.name, command,
+                "Windows command text cannot contain a double quote or a percent sign, or end "
+                "with a backslash; use single quotes",
+                command, tool=TOOL, **rd._meta(dev))
 
     cls = classify(dev.platform, command)
     decision = decide(cls, dev.tag, dev.change_mode)
@@ -62,7 +75,7 @@ def execute_device_command(device, command, request_id=None, sudo=False, case_id
     # sudo is part of what the owner approves: file and verify "sudo <command>"
     approval_text = "sudo " + command if sudo else command
     if decision.action == NEEDS_APPROVAL:
-        if request_id is None:
+        if approval_request_id is None:
             from trabasist_server.approval_request import create_request
             approval = create_request(dev.name, cls.tier, approval_text)
             audit_id = write_audit(
@@ -80,7 +93,7 @@ def execute_device_command(device, command, request_id=None, sudo=False, case_id
                 "audit_id": audit_id, "step_id": None, **approval,
             }
         from trabasist_server.approval_verify import verify_approval
-        verdict = verify_approval(request_id, dev.name, cls.tier, approval_text)
+        verdict = verify_approval(approval_request_id, dev.name, cls.tier, approval_text)
         if not verdict.ok:
             return _fail("refused", dev, command,
                          f"approval not valid ({verdict.code})", meta, cls)
@@ -91,7 +104,7 @@ def execute_device_command(device, command, request_id=None, sudo=False, case_id
     write_audit(
         TOOL, dev.name, command,
         f"RUNNING: tier {cls.tier} ({cls.rule}); sudo={sudo}; "
-        f"approval request {request_id if approval_used else 'none'}",
+        f"approval request {approval_request_id if approval_used else 'none'}",
         **meta)
 
     try:

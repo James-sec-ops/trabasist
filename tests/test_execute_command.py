@@ -90,23 +90,23 @@ check("sudo is a flag, the command text is unchanged",
 n = len(calls)
 r = run("reboot", sudo=True)
 rid = r.get("approval_request_id")
-check("Tier 3 without request_id files a request and runs nothing",
+check("Tier 3 without approval_request_id files a request and runs nothing",
       r["status"] == "needs_approval" and rid and r["executed"] is False and len(calls) == n)
-r = run("reboot", request_id=rid, sudo=True)
+r = run("reboot", approval_request_id=rid, sudo=True)
 check("unapproved request refused, nothing sent", r["status"] == "refused" and len(calls) == n)
 check("owner approves", approve_it(rid) == 0)
-r = run("reboot", request_id=rid, sudo=True)
+r = run("reboot", approval_request_id=rid, sudo=True)
 check("approved Tier 3 runs once with sudo",
       r["status"] == "ok" and r["approval_used"] is True and calls[-1] == ("reboot", True)
       and len(calls) == n + 1)
-r = run("reboot", request_id=rid, sudo=True)
+r = run("reboot", approval_request_id=rid, sudo=True)
 check("reused approval refused", r["status"] == "refused" and len(calls) == n + 1)
 
 # C. approval bound to the command
 rid2 = run("shutdown -h now")["approval_request_id"]
 approve_it(rid2)
 n = len(calls)
-r = run("reboot", request_id=rid2)
+r = run("reboot", approval_request_id=rid2)
 check("approval for another command refused", r["status"] == "refused" and len(calls) == n)
 
 # D. chained command is Tier 3
@@ -135,23 +135,23 @@ rid3 = r.get("approval_request_id")
 check("Tier 2 on production waits for approval",
       r["status"] == "needs_approval" and rid3 and len(calls) == n)
 approve_it(rid3)
-r = run("systemctl restart nginx", request_id=rid3)
+r = run("systemctl restart nginx", approval_request_id=rid3)
 check("approved production change runs once", r["status"] == "ok" and len(calls) == n + 1)
-r = run("systemctl restart nginx", request_id=rid3)
+r = run("systemctl restart nginx", approval_request_id=rid3)
 check("production approval cannot be reused", r["status"] == "refused" and len(calls) == n + 1)
 n = len(calls)
 
 # H. other platforms
-set_dev("lab", True, "windows")
+set_dev("lab", True, "cisco")
 n0 = nreq()
-r = run("Restart-Service -Name Spooler")
-check("non-Linux refused, nothing filed or sent", r["status"] == "refused" and nreq() == n0 and len(calls) == n)
+r = run("show version")
+check("unsupported platform refused, nothing filed or sent", r["status"] == "refused" and nreq() == n0 and len(calls) == n)
 
 # I. bad inputs
 set_dev()
 for label, kw in (("sudo as text", dict(command="uptime", sudo="yes")),
-                  ("request_id as text", dict(command="uptime", request_id="5")),
-                  ("request_id as bool", dict(command="uptime", request_id=True)),
+                  ("approval_request_id as text", dict(command="uptime", approval_request_id="5")),
+                  ("approval_request_id as bool", dict(command="uptime", approval_request_id=True)),
                   ("command not text", dict(command=None)),
                   ("empty command", dict(command=""))):
     r = run(**kw)
@@ -171,12 +171,12 @@ set_dev()
 rid4 = run("reboot")["approval_request_id"]
 approve_it(rid4)
 fail_with[0] = ssh_conn.DeviceConnectionError("connection timed out or host unreachable")
-r = run("reboot", request_id=rid4)
+r = run("reboot", approval_request_id=rid4)
 check("connection failure reported, approval consumed",
       r["status"] == "failed" and r["approval_used"] is True and "new request" in r["reason"])
 fail_with[0] = None
 n = len(calls)
-r = run("reboot", request_id=rid4)
+r = run("reboot", approval_request_id=rid4)
 check("retry with the spent approval refused", r["status"] == "refused" and len(calls) == n)
 
 # M. sudo is part of what is approved
@@ -184,16 +184,59 @@ set_dev()
 ridp = run("touch /tmp/a")["approval_request_id"]
 approve_it(ridp)
 n = len(calls)
-r = run("touch /tmp/a", request_id=ridp, sudo=True)
+r = run("touch /tmp/a", approval_request_id=ridp, sudo=True)
 check("approval for a plain command cannot be used with sudo", r["status"] == "refused" and len(calls) == n)
 ridq = run("touch /tmp/b", sudo=True)["approval_request_id"]
 approve_it(ridq)
-r = run("touch /tmp/b", request_id=ridq)
+r = run("touch /tmp/b", approval_request_id=ridq)
 check("approval for a sudo command cannot be used without sudo", r["status"] == "refused" and len(calls) == n)
-r = run("touch /tmp/b", request_id=ridq, sudo=True)
+r = run("touch /tmp/b", approval_request_id=ridq, sudo=True)
 check("sudo approval runs with sudo", r["status"] == "ok" and calls[-1] == ("touch /tmp/b", True))
-r = run("touch /tmp/b", request_id=ridq, sudo=True)
+r = run("touch /tmp/b", approval_request_id=ridq, sudo=True)
 check("sudo approval cannot be reused", r["status"] == "refused")
+
+# W. Windows devices
+set_dev("lab", True, "windows")
+n = len(calls)
+n0 = nreq()
+r = run("ipconfig /all")
+check("Windows Tier 1 runs with no request",
+      r["status"] == "ok" and r["tier"] == 1 and calls[-1] == ("ipconfig /all", False) and nreq() == n0)
+r = run("Restart-Service -Name Spooler")
+check("Windows Tier 2 on lab runs, no request, no sudo",
+      r["status"] == "ok" and r["tier"] == 2 and calls[-1] == ("Restart-Service -Name Spooler", False)
+      and nreq() == n0 and r["approval_used"] is False)
+n = len(calls)
+r = run("Restart-Service -Name Spooler", sudo=True)
+check("sudo refused on Windows, nothing filed or sent",
+      r["status"] == "refused" and nreq() == n0 and len(calls) == n)
+for label, text in (("double quote", 'Write-Output "x"'), ("percent sign", "Write-Output %PATH%"),
+                    ("trailing backslash", "Get-ChildItem C:\\")):
+    r = run(text)
+    check(f"Windows {label} refused before any request is filed",
+          r["status"] == "refused" and nreq() == n0 and len(calls) == n)
+r = run("Restart-Computer")
+ridw = r.get("approval_request_id")
+check("Windows Tier 3 waits for approval", r["status"] == "needs_approval" and ridw and len(calls) == n)
+approve_it(ridw)
+r = run("Restart-Computer", approval_request_id=ridw)
+check("approved Windows Tier 3 runs once, no sudo",
+      r["status"] == "ok" and r["approval_used"] is True and calls[-1] == ("Restart-Computer", False)
+      and len(calls) == n + 1)
+r = run("Restart-Computer", approval_request_id=ridw)
+check("Windows approval cannot be reused", r["status"] == "refused" and len(calls) == n + 1)
+n = len(calls)
+set_dev("production", True, "windows")
+r = run("Stop-Service -Name Spooler")
+check("Windows Tier 2 on production waits for approval",
+      r["status"] == "needs_approval" and len(calls) == n)
+set_dev("lab", False, "windows")
+n0 = nreq()
+r = run("Stop-Service -Name Spooler")
+check("Windows change mode off refuses Tier 2, no request",
+      r["status"] == "refused" and nreq() == n0 and len(calls) == n)
+r = run("ipconfig /all")
+check("Windows Tier 1 still runs with change mode off", r["status"] == "ok")
 
 # L. audit trail
 rows = [x[0] for x in c.execute(

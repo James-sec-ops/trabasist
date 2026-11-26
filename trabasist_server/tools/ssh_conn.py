@@ -83,6 +83,17 @@ def _run_windows(device, creds, command_text, kh, timeout):
 
 _SUDO_PREFIX = "sudo -n -- "
 _MAX_EXEC_LEN = 2000
+_WIN_EXEC_TIMEOUT = 180
+
+
+def windows_text_ok(command_text):
+    """True if the text can reach PowerShell exactly as given through the cmd.exe SSH shell.
+
+    A double quote would end the wrapper, cmd would expand a percent sign, and a trailing
+    backslash would escape the closing quote.
+    """
+    return (isinstance(command_text, str) and '"' not in command_text
+            and "%" not in command_text and not command_text.endswith("\\"))
 
 
 def run_exec(device, creds, command_text, known_hosts=None, timeout=30, sudo=False):
@@ -109,9 +120,10 @@ def run_exec(device, creds, command_text, known_hosts=None, timeout=30, sudo=Fal
         # The SSH shell is cmd.exe. A double quote would end the PowerShell wrapper, cmd would
         # expand a percent sign before PowerShell sees it, and a trailing backslash would
         # escape the closing quote. Refuse all three so the text that runs is the text approved.
-        if any(ch in command_text for ch in '"%') or command_text.endswith("\\"):
+        if not windows_text_ok(command_text):
             raise DeviceConnectionError("command text is not allowed")
         to_send = _WIN_PREFIX + command_text + '"'
+        timeout = max(timeout, _WIN_EXEC_TIMEOUT)
     else:
         to_send = _SUDO_PREFIX + command_text if sudo else command_text
 

@@ -46,6 +46,7 @@ class FakeChannel:
 
 class FakeClient:
     sent = []
+    timeouts = []
     out = b"ok"
     err = b""
     status = 0
@@ -61,6 +62,7 @@ class FakeClient:
 
     def exec_command(self, command, timeout=None, get_pty=False):
         FakeClient.sent.append(command)
+        FakeClient.timeouts.append(timeout)
         channel = FakeChannel(FakeClient.status)
         return FakeStream(), FakeStream(FakeClient.out, channel), FakeStream(FakeClient.err)
 
@@ -79,6 +81,7 @@ CISCO = types.SimpleNamespace(address="127.0.0.1", port=22, platform="cisco")
 
 def reset(out=b"ok", err=b"", status=0):
     FakeClient.sent = []
+    FakeClient.timeouts = []
     FakeClient.out, FakeClient.err, FakeClient.status = out, err, status
 
 
@@ -129,6 +132,23 @@ reset(out=b"", err=b"#< CLIXML\r\n<Objs/>", status=1)
 check("CLIXML stderr is dropped", run(WIN, "x") == "[exit code 1]")
 reset(out=b"x" * (ssh_conn.MAX_OUTPUT + 10))
 check("long output is truncated", run(WIN, "x").endswith("[output truncated]"))
+
+# windows_text_ok and the longer Windows timeout
+check("windows_text_ok accepts plain text", ssh_conn.windows_text_ok("Get-Service -Name sshd"))
+check("windows_text_ok accepts single quotes", ssh_conn.windows_text_ok("Remove-Item 'C:\\temp\\x.txt'"))
+check("windows_text_ok refuses a double quote", not ssh_conn.windows_text_ok('a "b"'))
+check("windows_text_ok refuses a percent sign", not ssh_conn.windows_text_ok("a %b%"))
+check("windows_text_ok refuses a trailing backslash", not ssh_conn.windows_text_ok("dir C:\\"))
+check("windows_text_ok refuses non-text", not ssh_conn.windows_text_ok(None))
+reset()
+run(WIN, "x")
+check("Windows exec uses the longer timeout", FakeClient.timeouts == [ssh_conn._WIN_EXEC_TIMEOUT])
+reset()
+run(WIN, "x", timeout=500)
+check("a longer caller timeout is kept", FakeClient.timeouts == [500])
+reset()
+run(LIN, "uptime")
+check("Linux timeout unchanged", FakeClient.timeouts == [30])
 
 # Linux behaviour is unchanged
 reset()
