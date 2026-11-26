@@ -94,6 +94,8 @@ T2_LINUX = [
 T2_WINDOWS = [
     "Restart-Service -Name Spooler", "Start-Service -Name Spooler",
     "restart-service -name spooler", "RESTART-SERVICE -NAME Spooler",
+    "Stop-Service -Name Spooler", "Set-Service -Name Spooler -StartupType Manual",
+    "Install-WindowsFeature -Name Web-Server",
 ]
 table("Linux Tier 2", [("linux", t, 2, "tier2:linux:") for t in T2_LINUX])
 table("Windows Tier 2", [("windows", t, 2, "tier2:windows:") for t in T2_WINDOWS])
@@ -143,8 +145,8 @@ table("Windows near misses of Tier 2", [
     ("windows", "Restart-Service -Name Spooler -Force", 3, None),
     ("windows", "Restart-Service Spooler", 3, None),
     ("windows", "Restart-Service -Name Spooler,sshd", 3, None),
-    ("windows", "Stop-Service -Name Spooler", 3, None),
-    ("windows", "Set-Service -Name Spooler -StartupType Disabled", 3, None),
+    ("windows", "Stop-Service -Name Spooler -Force", 3, None),
+    ("windows", "Set-Service -Name Spooler -StartupType Boot", 3, None),
 ])
 
 # ---- Tier 3: critical and unknown ----
@@ -161,7 +163,7 @@ table("Windows critical and unknown commands", [
         "Restart-Computer", "Stop-Computer", "shutdown /r /t 0", "Remove-Item C:\\x",
         "format C:", "net user bob pass /add", "net user Administrator newpass",
         "netsh advfirewall set allprofiles state off", "Set-NetFirewallProfile -Enabled False",
-        "Install-WindowsFeature -Name Web-Server", "Get-Process",
+        "Install-WindowsFeature -Name Web-Server -Restart", "Get-Process",
     ]])
 
 # ---- Chained, piped, redirected, substituted, encoded ----

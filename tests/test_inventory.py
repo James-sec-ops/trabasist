@@ -29,7 +29,7 @@ good = {"name": "a", "address": "10.0.0.1", "platform": "linux", "port": 22, "cr
 inv = load_inventory()
 check("real inventory has kali-lab", "kali-lab" in inv)
 d = get_device("kali-lab")
-check("kali-lab is linux on port 22", d.platform == "linux" and d.port == 22)
+check("kali-lab is linux with a valid port", d.platform == "linux" and isinstance(d.port, int) and 1 <= d.port <= 65535)
 c = get_credentials(d.credentials)
 check("credentials loaded", bool(c.username) and bool(c.password))
 check("password not in repr", c.password not in repr(c))

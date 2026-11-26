@@ -37,6 +37,8 @@ def _is_host_key_problem(exc):
 
 _WIN_PREFIX = 'powershell.exe -NoProfile -NonInteractive -Command "'
 _MAX_READ = MAX_OUTPUT * 4
+# A fresh powershell.exe over SSH takes about 20 s for some cmdlets on the lab VM.
+_WIN_MIN_TIMEOUT = 60
 
 
 def _run_windows(device, creds, command_text, kh, timeout):
@@ -84,16 +86,18 @@ _MAX_EXEC_LEN = 2000
 
 
 def run_exec(device, creds, command_text, known_hosts=None, timeout=30, sudo=False):
-    """Linux free-form command: one exec channel, no PTY, no prompt handling.
+    """Free-form command on a Linux or Windows device: one exec channel, no PTY, no prompt handling.
 
     The text is sent exactly as given. With sudo=True only the fixed prefix "sudo -n -- "
     is added, so sudo never prompts. This function does NOT classify or gate: the caller
     must have run the classifier, the policy gate and any approval check first.
     """
-    if device.platform != "linux":
+    if device.platform not in ("linux", "windows"):
         raise DeviceConnectionError(f"platform not supported: {device.platform!r}")
     if not isinstance(sudo, bool):
         raise DeviceConnectionError("sudo must be true or false")
+    if sudo and device.platform == "windows":
+        raise DeviceConnectionError("sudo does not apply to Windows devices")
     if (not isinstance(command_text, str) or not command_text
             or len(command_text) > _MAX_EXEC_LEN
             or any(ch in command_text for ch in "\r\n\x00")):
@@ -101,7 +105,15 @@ def run_exec(device, creds, command_text, known_hosts=None, timeout=30, sudo=Fal
     kh = Path(known_hosts) if known_hosts else known_hosts_path()
     if not kh.is_file():
         raise HostKeyRefused("known_hosts file not found; connect once with ssh to trust the host")
-    to_send = _SUDO_PREFIX + command_text if sudo else command_text
+    if device.platform == "windows":
+        # The SSH shell is cmd.exe. A double quote would end the PowerShell wrapper, cmd would
+        # expand a percent sign before PowerShell sees it, and a trailing backslash would
+        # escape the closing quote. Refuse all three so the text that runs is the text approved.
+        if any(ch in command_text for ch in '"%') or command_text.endswith("\\"):
+            raise DeviceConnectionError("command text is not allowed")
+        to_send = _WIN_PREFIX + command_text + '"'
+    else:
+        to_send = _SUDO_PREFIX + command_text if sudo else command_text
 
     client = paramiko.SSHClient()
     client.load_host_keys(str(kh))
@@ -141,6 +153,8 @@ def run_exec(device, creds, command_text, known_hosts=None, timeout=30, sudo=Fal
         note = "[output cut at the read limit; exit code unknown]"
     elif status != 0:
         detail = err.decode("utf-8", errors="replace").replace("\r", "").strip()
+        if detail.startswith("#< CLIXML"):
+            detail = ""
         note = f"[exit code {status}" + (f": {detail[:300]}" if detail else "") + "]"
     if note:
         out = f"{out}\n{note}" if out else note
@@ -151,7 +165,8 @@ def run_command(device, creds, command_text, known_hosts=None, timeout=30):
     """Run one already-validated command and return its raw output text."""
     if device.platform == "windows":
         return _run_windows(device, creds, command_text,
-                            Path(known_hosts) if known_hosts else known_hosts_path(), timeout)
+                            Path(known_hosts) if known_hosts else known_hosts_path(),
+                            max(timeout, _WIN_MIN_TIMEOUT))
     device_type = DEVICE_TYPES.get(device.platform)
     if device_type is None:
         raise DeviceConnectionError(f"platform not supported: {device.platform!r}")

@@ -90,7 +90,7 @@ KH = str(Path(tmp) / "known_hosts")
 Path(KH).write_text("# test\n")
 CREDS = types.SimpleNamespace(username="trab", password=PW)
 DEV = types.SimpleNamespace(name="kali-lab", platform="linux", address="10.0.0.5", port=22)
-DEV_WIN = types.SimpleNamespace(name="w1", platform="windows", address="10.0.0.6", port=22)
+DEV_OTHER = types.SimpleNamespace(name="c1", platform="cisco", address="10.0.0.6", port=22)
 
 
 def run(script, **kw):
@@ -134,8 +134,8 @@ try:
     for bad in ("yes", 1):
         exc = failure({}, sudo=bad)
         check(f"sudo={bad!r} refused", isinstance(exc, ssh_conn.DeviceConnectionError) and not FakeClient.created)
-    exc = failure({}, device=DEV_WIN)
-    check("non-Linux platform refused", isinstance(exc, ssh_conn.DeviceConnectionError) and not FakeClient.created)
+    exc = failure({}, device=DEV_OTHER)
+    check("unsupported platform refused", isinstance(exc, ssh_conn.DeviceConnectionError) and not FakeClient.created)
     exc = failure({}, kh=str(Path(tmp) / "nope"))
     check("missing known_hosts refused", isinstance(exc, ssh_conn.HostKeyRefused) and not FakeClient.created)
 

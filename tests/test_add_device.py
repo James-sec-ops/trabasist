@@ -63,7 +63,7 @@ def show(lines):
 
 # 1. new key, confirmed with yes
 d = fresh()
-code, lines = run(["kali-test", ADDR, "", "", USER, "yes"], [PW, PW])
+code, lines = run(["kali-test", ADDR, "", str(PORT), USER, "yes"], [PW, PW])
 text = "\n".join(lines)
 show(lines)
 check("1 happy path returns 0", code == 0)
@@ -81,13 +81,13 @@ check("1 test login audited as OK", audit_rows(d) == [("add_device", "kali-test"
 inv_before = (d / "devices.json").read_text(encoding="utf-8")
 code, lines = run(["kali-test"] * 3, [])
 check("1b duplicate name refused", code == 1 and (d / "devices.json").read_text(encoding="utf-8") == inv_before)
-code, lines = run(["kali-test2", ADDR, "", "", USER], [PW, PW])
+code, lines = run(["kali-test2", ADDR, "", str(PORT), USER], [PW, PW])
 check("1b second device on trusted key returns 0", code == 0 and "already trusted" in "\n".join(lines))
 check("1b both devices stored", len(json.loads((d / "devices.json").read_text(encoding="utf-8"))["devices"]) == 2)
 
 # 2. declined
 d = fresh()
-code, lines = run(["kali-test", ADDR, "", "", USER, "no"], [PW, PW])
+code, lines = run(["kali-test", ADDR, "", str(PORT), USER, "no"], [PW, PW])
 check("2 declined returns 1", code == 1)
 check("2 nothing audited", audit_rows(d) == [])
 check("2 nothing written",
@@ -99,7 +99,7 @@ subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(d / "fa
 pub = (d / "fake.pub").read_text(encoding="utf-8").split()
 kh_text = f"{_hostname_for(ADDR, PORT)} {pub[0]} {pub[1]}\n"
 (d / "known_hosts").write_text(kh_text, encoding="utf-8")
-code, lines = run(["kali-test", ADDR, "", "", USER], [PW, PW])
+code, lines = run(["kali-test", ADDR, "", str(PORT), USER], [PW, PW])
 text = "\n".join(lines)
 show(lines)
 check("3 changed key returns 1", code == 1)
@@ -109,7 +109,7 @@ check("3 nothing else written", not (d / "devices.json").exists() and not (d / "
 
 # 4. password mismatch three times
 d = fresh()
-code, lines = run(["kali-test", ADDR, "", "", USER], [PW, "x", PW, "y", "a", "b"])
+code, lines = run(["kali-test", ADDR, "", str(PORT), USER], [PW, "x", PW, "y", "a", "b"])
 check("4 password mismatch returns 1", code == 1)
 check("4 nothing written", not (d / "devices.json").exists() and not (d / ".env").exists())
 
@@ -120,7 +120,7 @@ check("5 bad address returns 1", code == 1 and not (d / "devices.json").exists()
 
 # 6. wrong password: saved, but test login fails and is reported
 d = fresh()
-code, lines = run(["kali-test", ADDR, "", "", USER, "yes"], ["wrong-pass-test", "wrong-pass-test"])
+code, lines = run(["kali-test", ADDR, "", str(PORT), USER, "yes"], ["wrong-pass-test", "wrong-pass-test"])
 text = "\n".join(lines)
 check("6 wrong password returns 1", code == 1 and "Test login failed" in text)
 check("6 wrong password never printed", "wrong-pass-test" not in text)

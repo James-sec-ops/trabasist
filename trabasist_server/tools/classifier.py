@@ -49,8 +49,16 @@ _LINUX_PKG_RE = re.compile(
     rf"(apt-get|apt|dnf|yum) install -y ({_PKG}(?: {_PKG}){{0,4}})", re.ASCII)
 _LINUX_IPADD_RE = re.compile(
     rf"ip addr add (\d{{1,3}}(?:\.\d{{1,3}}){{3}}/\d{{1,2}}) dev ({_IFACE})", re.ASCII)
+_FEATURE = r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}"
 _WIN_SVC_RE = re.compile(
-    rf"(Restart-Service|Start-Service) -Name ({_SVC})", re.ASCII | re.IGNORECASE)
+    rf"(Restart-Service|Start-Service|Stop-Service) -Name ({_SVC})",
+    re.ASCII | re.IGNORECASE)
+_WIN_SETSVC_RE = re.compile(
+    rf"Set-Service -Name ({_SVC}) -StartupType (Automatic|Manual|Disabled)",
+    re.ASCII | re.IGNORECASE)
+_WIN_FEATURE_RE = re.compile(
+    rf"Install-WindowsFeature -Name ({_FEATURE})( -IncludeManagementTools)?",
+    re.ASCII | re.IGNORECASE)
 
 # Tier 1 (read-only): a bounded journal read. Fixed shape only; anything else stays Tier 3.
 _LINUX_JOURNAL_RE = re.compile(
@@ -60,7 +68,7 @@ _LINUX_PROTECTED = frozenset(
     {"ssh", "sshd", "networking", "network", "networkmanager", "systemd-networkd"})
 _WINDOWS_PROTECTED = frozenset(
     {"sshd", "winrm", "dhcp", "dnscache", "nlasvc", "netman", "netprofm",
-     "lanmanserver", "eventlog"})
+     "lanmanserver", "eventlog", "mpssvc", "bfe", "termservice", "rpcss"})
 
 
 @lru_cache(maxsize=None)
@@ -118,6 +126,21 @@ def _windows_service(m):
     return Classification(2, f"tier2:windows:{verb}", f"{verb} {svc}")
 
 
+def _windows_set_service(m):
+    svc, mode = m.group(1), m.group(2).capitalize()
+    if svc.lower() in _WINDOWS_PROTECTED:
+        return _t3("tier3:protected-service",
+                   f"{svc} carries the management session or the network")
+    return Classification(2, "tier2:windows:set-service-startup",
+                          f"set {svc} startup type to {mode}")
+
+
+def _windows_feature(m):
+    tools = " with management tools" if m.group(2) else ""
+    return Classification(2, "tier2:windows:install-feature",
+                          f"install Windows feature {m.group(1)}{tools}")
+
+
 _TIER2 = {
     "linux": [
         (_LINUX_SVC_RE, _linux_service),
@@ -125,7 +148,11 @@ _TIER2 = {
         (_LINUX_IPADD_RE, _linux_ip_add),
         (_LINUX_JOURNAL_RE, _linux_journal),
     ],
-    "windows": [(_WIN_SVC_RE, _windows_service)],
+    "windows": [
+        (_WIN_SVC_RE, _windows_service),
+        (_WIN_SETSVC_RE, _windows_set_service),
+        (_WIN_FEATURE_RE, _windows_feature),
+    ],
 }
 
 # Platforms planned for later phases. They have no rules yet, so everything is Tier 3.
