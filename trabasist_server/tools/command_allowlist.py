@@ -169,7 +169,9 @@ WINDOWS = {
     "test_netconnection": ({"host", "port"}, _test_netconnection),
 }
 
-PLATFORMS = {"linux": LINUX, "windows": WINDOWS}
+MIKROTIK = {}  # RouterOS commands are added in a later step
+
+PLATFORMS = {"linux": LINUX, "windows": WINDOWS, "mikrotik": MIKROTIK}
 
 
 def list_commands(platform):

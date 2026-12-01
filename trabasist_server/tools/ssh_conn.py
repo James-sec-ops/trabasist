@@ -103,12 +103,14 @@ def run_exec(device, creds, command_text, known_hosts=None, timeout=30, sudo=Fal
     is added, so sudo never prompts. This function does NOT classify or gate: the caller
     must have run the classifier, the policy gate and any approval check first.
     """
-    if device.platform not in ("linux", "windows"):
+    if device.platform not in ("linux", "windows", "mikrotik"):
         raise DeviceConnectionError(f"platform not supported: {device.platform!r}")
     if not isinstance(sudo, bool):
         raise DeviceConnectionError("sudo must be true or false")
     if sudo and device.platform == "windows":
         raise DeviceConnectionError("sudo does not apply to Windows devices")
+    if sudo and device.platform == "mikrotik":
+        raise DeviceConnectionError("sudo does not apply to MikroTik devices")
     if (not isinstance(command_text, str) or not command_text
             or len(command_text) > _MAX_EXEC_LEN
             or any(ch in command_text for ch in "\r\n\x00")):

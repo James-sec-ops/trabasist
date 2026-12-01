@@ -26,7 +26,7 @@ MAX_COMMAND_CHARS = 2000
 MAX_EXPECT_CHARS = 200
 MAX_PLAN_CHARS = 100000
 RESULT_CHARS = 600
-PLATFORMS = ("linux", "windows")
+PLATFORMS = ("linux", "windows", "mikrotik")
 
 
 def _refuse(reason, step=None):

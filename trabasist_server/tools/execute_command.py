@@ -51,7 +51,7 @@ def execute_device_command(device, command, approval_request_id=None, sudo=False
     except InventoryError as exc:
         return bad(str(exc))
 
-    if dev.platform not in ("linux", "windows"):
+    if dev.platform not in ("linux", "windows", "mikrotik"):
         return rd._problem("refused", dev.name, command,
                            f"free-form execution is not available for {dev.platform} devices yet",
                            command, tool=TOOL, **rd._meta(dev))
@@ -66,6 +66,11 @@ def execute_device_command(device, command, approval_request_id=None, sudo=False
                 "Windows command text cannot contain a double quote or a percent sign, or end "
                 "with a backslash; use single quotes",
                 command, tool=TOOL, **rd._meta(dev))
+
+    if dev.platform == "mikrotik" and sudo:
+        return rd._problem("refused", dev.name, command,
+                           "sudo does not apply to MikroTik devices",
+                           command, tool=TOOL, **rd._meta(dev))
 
     cls = classify(dev.platform, command)
     decision = decide(cls, dev.tag, dev.change_mode)
