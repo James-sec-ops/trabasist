@@ -122,7 +122,7 @@ def _run_claimed(dev, begin, case_id):
     plan_id, step = begin["plan_id"], begin["step"]
     command, sudo = step["command"], step["sudo"]
     n, total = begin["index"] + 1, begin["total"]
-    cls = classify(dev.platform, command)
+    cls = classify(dev.platform, command, getattr(dev, "address", None))
     decision = decide(cls, dev.tag, dev.change_mode)
     meta = rd._meta(dev, cls, decision)
     if decision.action == REFUSED:

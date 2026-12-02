@@ -107,7 +107,7 @@ def check_device_command(device, command) -> dict:
     except InventoryError as exc:
         return _problem("refused", device, tried, str(exc), tried, tool=CHECK_TOOL)
 
-    cls = classify(dev.platform, command)
+    cls = classify(dev.platform, command, getattr(dev, "address", None))
     decision = decide(cls, dev.tag, dev.change_mode)
     summary = (f"{decision.action.upper()}: {decision.reason} "
                f"(tier {cls.tier}, {cls.rule}); not executed")

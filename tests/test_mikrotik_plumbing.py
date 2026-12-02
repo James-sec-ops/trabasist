@@ -60,7 +60,7 @@ for cmd in ["/export",
     cls = classifier.classify("mikrotik", cmd)
     check("tier 3 for mikrotik: " + repr(cmd), cls.tier == 3)
 check("rule says no rules yet",
-      classifier.classify("mikrotik", "/system reboot").rule == "tier3:no-rules-yet")
+      classifier.classify("mikrotik", "/system reboot").rule == "tier3:unknown")
 
 # ---- policy ----
 tier3 = classifier.classify("mikrotik", "/system reboot")
@@ -83,7 +83,7 @@ check("cisco plans still refused", ref is not None and "not available" in ref["r
 rows, tier, ref = plans._assess(dev("mikrotik"), [{"command": "/system reboot",
                                                     "expect": None, "sudo": False}])
 check("assess: tier 3 on a lab device with change mode on",
-      ref is None and tier == 3 and rows[0]["rule"] == "tier3:no-rules-yet")
+      ref is None and tier == 3 and rows[0]["rule"] == "tier3:unknown")
 rows, tier, ref = plans._assess(dev("mikrotik", "production", False),
                                 [{"command": "/system reboot", "expect": None, "sudo": False}])
 check("assess: refused when change mode is off",

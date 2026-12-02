@@ -186,7 +186,7 @@ pid6, rid6 = r["plan_id"], r["approval_request_id"]
 approve_it(rid6)
 step(pid6)
 real_classify = rp.classify
-rp.classify = lambda platform, command: Classification(3, "tier3:test", "forced")
+rp.classify = lambda platform, command, *args: Classification(3, "tier3:test", "forced")
 n = len(calls)
 r = step(pid6)
 rp.classify = real_classify
