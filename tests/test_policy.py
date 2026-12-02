@@ -114,7 +114,8 @@ CASES = [
     ("windows", "Restart-Service -Name sshd", "lab", True, NEEDS_APPROVAL),
     ("windows", "Restart-Computer", "lab", True, NEEDS_APPROVAL),
     ("cisco", "show version", "lab", True, NEEDS_APPROVAL),
-    ("mikrotik", "/ip address print", "lab", True, NEEDS_APPROVAL),
+    ("mikrotik", "/system reboot", "lab", True, NEEDS_APPROVAL),
+    ("mikrotik", "/ip address print", "production", False, ALLOW),
     ("plan9", "uptime", "lab", True, NEEDS_APPROVAL),
 ]
 bad = []

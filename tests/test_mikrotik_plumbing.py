@@ -44,7 +44,7 @@ def dev(platform, tag="lab", change=True):
 
 # ---- allowlist and inventory ----
 check("mikrotik is a known platform", "mikrotik" in command_allowlist.PLATFORMS)
-check("mikrotik has no named commands yet", command_allowlist.list_commands("mikrotik") == {})
+check("mikrotik has named read-only commands", len(command_allowlist.list_commands("mikrotik")) > 10)
 check("named command refused on mikrotik",
       raises(lambda: command_allowlist.build_command("mikrotik", "print"),
              command_allowlist.CommandRefused))
@@ -53,39 +53,39 @@ check("inventory still refuses an unknown platform",
       raises(lambda: dev("juniper"), inventory.InventoryError))
 
 # ---- classifier: everything on mikrotik is Tier 3 for now ----
-for cmd in ["/ip address print", "/system resource print", "/export",
+for cmd in ["/export",
             "/system reset-configuration", "/system reboot",
             "/ip address add address=192.168.88.1/24 interface=ether2",
             "/ip address print; /system reboot", "/ip address print | :put", ""]:
     cls = classifier.classify("mikrotik", cmd)
     check("tier 3 for mikrotik: " + repr(cmd), cls.tier == 3)
 check("rule says no rules yet",
-      classifier.classify("mikrotik", "/ip address print").rule == "tier3:no-rules-yet")
+      classifier.classify("mikrotik", "/system reboot").rule == "tier3:no-rules-yet")
 
 # ---- policy ----
-tier3 = classifier.classify("mikrotik", "/ip address print")
+tier3 = classifier.classify("mikrotik", "/system reboot")
 check("lab, change on: needs approval", policy.decide(tier3, "lab", True).action == "needs_approval")
 check("production, change on: needs approval",
       policy.decide(tier3, "production", True).action == "needs_approval")
 check("change off: refused", policy.decide(tier3, "lab", False).action == "refused")
 
 # ---- plans (pure parts only) ----
-rows, ref = plans._normalize(dev("mikrotik"), [{"command": "/ip address print"}])
+rows, ref = plans._normalize(dev("mikrotik"), [{"command": "/system reboot"}])
 check("plan step accepted for mikrotik",
-      ref is None and rows == [{"command": "/ip address print", "expect": None, "sudo": False}])
+      ref is None and rows == [{"command": "/system reboot", "expect": None, "sudo": False}])
 rows, ref = plans._normalize(
     dev("mikrotik"), [{"command": '/ip dns set servers="8.8.8.8"'}])
 check("double quote is allowed in a mikrotik plan step", ref is None)
-rows, ref = plans._normalize(dev("mikrotik"), [{"command": "/ip address print", "sudo": True}])
+rows, ref = plans._normalize(dev("mikrotik"), [{"command": "/system reboot", "sudo": True}])
 check("sudo refused in a mikrotik plan", ref is not None and "sudo" in ref["reason"])
 rows, ref = plans._normalize(dev("cisco"), [{"command": "show version"}])
 check("cisco plans still refused", ref is not None and "not available" in ref["reason"])
-rows, tier, ref = plans._assess(dev("mikrotik"), [{"command": "/ip address print",
+rows, tier, ref = plans._assess(dev("mikrotik"), [{"command": "/system reboot",
                                                     "expect": None, "sudo": False}])
 check("assess: tier 3 on a lab device with change mode on",
       ref is None and tier == 3 and rows[0]["rule"] == "tier3:no-rules-yet")
 rows, tier, ref = plans._assess(dev("mikrotik", "production", False),
-                                [{"command": "/ip address print", "expect": None, "sudo": False}])
+                                [{"command": "/system reboot", "expect": None, "sudo": False}])
 check("assess: refused when change mode is off",
       ref is not None and ref["status"] == "refused")
 
@@ -143,14 +143,14 @@ real_client = ssh_conn.paramiko.SSHClient
 ssh_conn.paramiko.SSHClient = FakeClient
 try:
     mt = dev("mikrotik")
-    out = ssh_conn.run_exec(mt, creds, "/ip address print", known_hosts=str(kh))
+    out = ssh_conn.run_exec(mt, creds, "/system reboot", known_hosts=str(kh))
     check("mikrotik exec returns output", out == "ok")
-    check("mikrotik text sent exactly as given", FakeClient.sent == ["/ip address print"])
+    check("mikrotik text sent exactly as given", FakeClient.sent == ["/system reboot"])
     ssh_conn.run_exec(mt, creds, '/ip dns set servers="8.8.8.8"', known_hosts=str(kh))
     check("no wrapper or sudo for mikrotik", FakeClient.sent[-1] == '/ip dns set servers="8.8.8.8"')
     n = len(FakeClient.sent)
     check("sudo refused for mikrotik",
-          raises(lambda: ssh_conn.run_exec(mt, creds, "/ip address print",
+          raises(lambda: ssh_conn.run_exec(mt, creds, "/system reboot",
                                            known_hosts=str(kh), sudo=True),
                  ssh_conn.DeviceConnectionError))
     check("multi-line text refused for mikrotik",
@@ -208,18 +208,18 @@ try:
     patch(ar, "create_request", fake_request)
 
     current[0] = dev("mikrotik")
-    res = ex.execute_device_command("t1", "/ip address print")
+    res = ex.execute_device_command("t1", "/system reboot")
     check("mikrotik command needs approval", res["status"] == "needs_approval")
     check("needs approval is tier 3 and not executed", res["tier"] == 3 and res["executed"] is False)
     check("a request was filed", len(request_calls) == 1)
     check("nothing was sent", run_calls == [])
 
-    res = ex.execute_device_command("t1", "/ip address print", sudo=True)
+    res = ex.execute_device_command("t1", "/system reboot", sudo=True)
     check("sudo refused for mikrotik", res["status"] == "refused" and "sudo" in res["reason"])
     check("no request filed for the sudo attempt", len(request_calls) == 1)
 
     current[0] = dev("mikrotik", "production", False)
-    res = ex.execute_device_command("t1", "/ip address print")
+    res = ex.execute_device_command("t1", "/system reboot")
     check("change mode off: refused", res["status"] == "refused")
     check("change mode off: no request, nothing sent", len(request_calls) == 1 and run_calls == [])
 

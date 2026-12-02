@@ -169,7 +169,7 @@ WINDOWS = {
     "test_netconnection": ({"host", "port"}, _test_netconnection),
 }
 
-MIKROTIK = {}  # RouterOS commands are added in a later step
+from trabasist_server.tools.mikrotik_read import TABLE as MIKROTIK  # fixed read-only RouterOS commands
 
 PLATFORMS = {"linux": LINUX, "windows": WINDOWS, "mikrotik": MIKROTIK}
 

@@ -15,6 +15,7 @@ from types import MappingProxyType
 from typing import NamedTuple
 
 from trabasist_server.tools.command_allowlist import CommandRefused, PLATFORMS, build_command
+from trabasist_server.tools import mikrotik_read
 
 MAX_LEN = 500
 
@@ -168,6 +169,11 @@ def classify(platform, command):
     tier1 = _tier1_texts(platform)
     if command in tier1:
         return Classification(1, f"tier1:allowlist:{tier1[command]}", "exact allowlist command")
+
+    if platform == "mikrotik":
+        path = mikrotik_read.classify_read(command)
+        if path is not None:
+            return Classification(1, "tier1:mikrotik:print", "read-only print of " + path)
 
     rules = _TIER2.get(platform)
     if rules is None:

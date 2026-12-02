@@ -214,7 +214,7 @@ table("other platforms are Tier 3 only", [
     ("cisco", "show version", 3, "tier3:no-rules-yet"),
     ("cisco", "show ip route | include 0.0.0.0", 3, "tier3:no-rules-yet"),
     ("cisco", "reload", 3, "tier3:no-rules-yet"),
-    ("mikrotik", "/ip address print", 3, "tier3:no-rules-yet"),
+    ("mikrotik", "/system reboot", 3, "tier3:no-rules-yet"),
     ("mikrotik", "/system reset-configuration", 3, "tier3:no-rules-yet"),
     ("plan9", "uptime", 3, "tier3:unknown-platform"),
     ("Linux", "uptime", 3, "tier3:unknown-platform"),

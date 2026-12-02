@@ -181,6 +181,10 @@ def run_command(device, creds, command_text, known_hosts=None, timeout=30):
         return _run_windows(device, creds, command_text,
                             Path(known_hosts) if known_hosts else known_hosts_path(),
                             max(timeout, _WIN_MIN_TIMEOUT))
+    if device.platform == "mikrotik":
+        # RouterOS: one exec channel, same host-key checks as run_exec.
+        return run_exec(device, creds, command_text, known_hosts=known_hosts, timeout=timeout)
+
     device_type = DEVICE_TYPES.get(device.platform)
     if device_type is None:
         raise DeviceConnectionError(f"platform not supported: {device.platform!r}")
