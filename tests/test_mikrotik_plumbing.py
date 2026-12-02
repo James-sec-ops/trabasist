@@ -34,6 +34,9 @@ def raises(fn, exc):
 
 
 def dev(platform, tag="lab", change=True):
+    if platform == "cisco":
+        # Not an inventory platform yet: build the object directly to test the refusals.
+        return inventory.Device("t1", "10.0.0.1", "cisco", 22, "T1", tag, change)
     return inventory._parse_device({
         "name": "t1", "address": "10.0.0.1", "platform": platform, "port": 22,
         "credentials": "T1", "tag": tag, "change_mode": change})
