@@ -9,6 +9,7 @@ owner. Nothing here can approve, sign, edit or skip a step.
 from trabasist_server import plans
 from trabasist_server.redact import redact
 from trabasist_server.tools import run_device_command as rd
+from trabasist_server.tools import backup
 from trabasist_server.tools import ssh_conn
 from trabasist_server.tools.audit import write_audit
 from trabasist_server.tools.classifier import classify
@@ -189,6 +190,16 @@ def run_plan_step(plan_id, case_id=None) -> dict:
                 "note": "Every step of this plan has already run."}
     if plan["status"] == "paused":
         return _paused(dev, plan_id)
+    if plan["tier"] >= 2 and plans.plan_status(plan_id)["approval"] == "approved":
+        res = backup.ensure_backup(dev)
+        if not res.ok:
+            return _refuse(
+                dev.name, tried,
+                "pre-change backup failed (%s); nothing was run and the approval is unspent"
+                % res.detail, TOOL, dev, plan_id=plan_id, backup_failed=True,
+                note=("Nothing ran. Explain the backup failure to the person. When the cause is "
+                      "fixed, call run_plan_step again: the approval stays valid until the plan "
+                      "expires."))
     begin = plans.begin_step(plan_id)
     if not begin["ok"]:
         return _blocked(dev, plan, tried, begin)

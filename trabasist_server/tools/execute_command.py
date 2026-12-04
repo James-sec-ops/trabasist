@@ -10,6 +10,7 @@ refused before any request is filed.
 """
 from trabasist_server.redact import redact
 from trabasist_server.tools import run_device_command as rd
+from trabasist_server.tools import backup
 from trabasist_server.tools import ssh_conn
 from trabasist_server.tools.audit import write_audit
 from trabasist_server.tools.classifier import classify
@@ -27,6 +28,22 @@ def _fail(status, dev, command, reason, meta, cls, **extra):
     res = rd._problem(status, dev.name, command, reason, command, tool=TOOL, **meta)
     res.update(tier=cls.tier, rule=cls.rule, executed=False, **extra)
     return res
+
+
+def _backup_gate(dev, cls, command, meta):
+    """Tier 2 and 3 commands need a pre-change backup of the device first (once per session).
+
+    Returns None to go on, or the refusal to return. It runs before any approval is consumed,
+    so a failed backup never wastes an approval.
+    """
+    if cls.tier < 2:
+        return None
+    res = backup.ensure_backup(dev)
+    if res.ok:
+        return None
+    return _fail("refused", dev, command,
+                 "pre-change backup failed (%s); the change was not run and no approval was used"
+                 % res.detail, meta, cls, backup_failed=True)
 
 
 def execute_device_command(device, command, approval_request_id=None, sudo=False, case_id=None) -> dict:
@@ -97,6 +114,9 @@ def execute_device_command(device, command, approval_request_id=None, sudo=False
                          "approval_request_id."),
                 "audit_id": audit_id, "step_id": None, **approval,
             }
+        gate = _backup_gate(dev, cls, command, meta)
+        if gate is not None:
+            return gate
         from trabasist_server.approval_verify import verify_approval
         verdict = verify_approval(approval_request_id, dev.name, cls.tier, approval_text)
         if not verdict.ok:
@@ -105,6 +125,10 @@ def execute_device_command(device, command, approval_request_id=None, sudo=False
         approval_used = True
     elif decision.action != ALLOW:
         return _fail("refused", dev, command, decision.reason, meta, cls)
+
+    gate = _backup_gate(dev, cls, command, meta)
+    if gate is not None:
+        return gate
 
     write_audit(
         TOOL, dev.name, command,

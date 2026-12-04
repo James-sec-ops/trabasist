@@ -219,6 +219,8 @@ try:
     patch(ex.rd, "_problem", fake_problem)
     patch(ex.rd, "_meta", lambda *a, **k: {})
     patch(ex.ssh_conn, "run_exec", fake_run)
+    patch(ex.backup, "ensure_backup",
+          lambda dev, **k: ex.backup.BackupResult(True, "stub", None))
     patch(ar, "create_request", fake_request)
 
     current[0] = dev("lab", True)

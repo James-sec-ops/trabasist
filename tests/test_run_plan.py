@@ -10,6 +10,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 import approve  # noqa: E402
+from trabasist_server.tools import backup as _backup  # noqa: E402
+_backup.ensure_backup = lambda dev, **kw: _backup.BackupResult(True, "stubbed in this test", None)  # noqa: E402
 from trabasist_server import approval_signer as signer  # noqa: E402
 from trabasist_server import db, plans  # noqa: E402
 from trabasist_server.tools import run_device_command as rd  # noqa: E402
