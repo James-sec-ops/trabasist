@@ -39,17 +39,30 @@ def _step(cmd, sudo=False, timeout=60, expect=(), errors=False, tries=1):
 
 _LIN = "/var/backups/trabasist"
 _WIN_DIR = r"C:\ProgramData\Trabasist\backups"
-_WIN_CMD = "".join((
-    "$ErrorActionPreference = 'Stop'; ",
+_WIN_ENV = "$ErrorActionPreference = 'Stop'; "
+
+# Step 1: the fast part. Every file written for this timestamp must be non-empty.
+_WIN_CORE = "".join((
+    _WIN_ENV,
     "New-Item -ItemType Directory -Force -Path " + _WIN_DIR + " | Out-Null; ",
     "ipconfig /all | Out-File -FilePath " + _WIN_DIR + r"\ipconfig-{ts}.txt; ",
     "netsh advfirewall export " + _WIN_DIR + r"\firewall-{ts}.wfw | Out-Null; ",
     "if ($LASTEXITCODE -ne 0) { throw 'firewall export failed' }; ",
     "Get-Service | Select-Object Name,Status,StartType | Out-File -FilePath "
     + _WIN_DIR + r"\services-{ts}.txt; ",
+    "foreach ($f in Get-ChildItem -Path " + _WIN_DIR + r" -Filter *-{ts}.*) ",
+    "{ if ($f.Length -eq 0) { throw 'empty backup file' } }; ",
+    "Write-Output BACKUP-CORE-OK-{ts}",
+))
+
+# Step 2: Get-WindowsFeature can take minutes the first time after the machine starts.
+_WIN_FEATURES = "".join((
+    _WIN_ENV,
     "Get-WindowsFeature | Select-Object Name,InstallState | Out-File -FilePath "
     + _WIN_DIR + r"\features-{ts}.txt; ",
-    "Write-Output BACKUP-OK-{ts}",
+    "if ((Get-Item " + _WIN_DIR + r"\features-{ts}.txt).Length -eq 0) ",
+    "{ throw 'empty features file' }; ",
+    "Write-Output BACKUP-FEATURES-OK-{ts}",
 ))
 
 _STEPS = {
@@ -60,7 +73,8 @@ _STEPS = {
         _step("test -s " + _LIN + "/etc-{ts}.tgz", sudo=True),
     ),
     "windows": (
-        _step(_WIN_CMD, timeout=180, expect=("BACKUP-OK-{ts}",)),
+        _step(_WIN_CORE, timeout=180, expect=("BACKUP-CORE-OK-{ts}",)),
+        _step(_WIN_FEATURES, timeout=600, expect=("BACKUP-FEATURES-OK-{ts}",)),
     ),
     "mikrotik": (
         _step("/export file=trabasist-{ts}", errors=True),

@@ -105,14 +105,20 @@ try:
 
     # ---- Windows ----
     fresh()
-    behavior["fn"] = lambda c, d: "BACKUP-OK-" + TS.search(c).group(0)
+    behavior["fn"] = lambda c, d: re.search(r"Write-Output (\S+)", c).group(1)
     res = backup.ensure_backup(dev("windows", "win1"))
-    cmd = calls[0][0] if calls else ""
-    generated["windows"] += [cmd]
-    check("windows: backup ok in one command", res.ok and len(calls) == 1 and calls[0][1] is False)
+    cmds = [c for c, s in calls]
+    cmd = " ".join(cmds)
+    generated["windows"] += cmds
+    check("windows: backup ok in two steps",
+          res.ok and len(calls) == 2 and all(s is False for c, s in calls))
+    check("windows: an empty file fails the backup", "Length -eq 0" in cmd and cmd.count("throw") >= 2)
+    check("windows: the features step allows for a cold start",
+          backup._STEPS["windows"][1]["timeout"] >= 600)
     check("windows: text can reach PowerShell as is",
-          ssh_conn.windows_text_ok(cmd) and len(cmd) < 2000 and '"' not in cmd and "%" not in cmd)
-    check("windows: text is a recognised backup command", backup.is_backup_command("windows", cmd))
+          all(ssh_conn.windows_text_ok(x) and len(x) < 2000 for x in cmds) and '"' not in cmd and "%" not in cmd)
+    check("windows: every text is a recognised backup command",
+          all(backup.is_backup_command("windows", x) for x in cmds))
     check("windows: no data leaves the device in the command",
           "C:\\ProgramData\\Trabasist\\backups" in cmd and "Out-File" in cmd)
     fresh()
