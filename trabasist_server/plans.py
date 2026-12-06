@@ -89,7 +89,7 @@ def _normalize(dev, steps):
 def _assess(dev, steps):
     rows, tier = [], 1
     for n, s in enumerate(steps, start=1):
-        cls = classify(dev.platform, s["command"], getattr(dev, "address", None))
+        cls = classify(dev.platform, s["command"], getattr(dev, "address", None), getattr(dev, "mgmt_interface", None))
         decision = decide(cls, dev.tag, dev.change_mode)
         if decision.action == REFUSED:
             return None, 0, _refuse("step %d would be refused: %s" % (n, decision.reason), n)

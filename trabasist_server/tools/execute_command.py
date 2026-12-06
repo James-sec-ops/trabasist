@@ -89,7 +89,7 @@ def execute_device_command(device, command, approval_request_id=None, sudo=False
                            "sudo does not apply to MikroTik devices",
                            command, tool=TOOL, **rd._meta(dev))
 
-    cls = classify(dev.platform, command, getattr(dev, "address", None))
+    cls = classify(dev.platform, command, getattr(dev, "address", None), getattr(dev, "mgmt_interface", None))
     decision = decide(cls, dev.tag, dev.change_mode)
     meta = rd._meta(dev, cls, decision)
 

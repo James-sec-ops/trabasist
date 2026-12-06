@@ -15,7 +15,7 @@ from types import MappingProxyType
 from typing import NamedTuple
 
 from trabasist_server.tools.command_allowlist import CommandRefused, PLATFORMS, build_command
-from trabasist_server.tools import mikrotik_change, mikrotik_read
+from trabasist_server.tools import mikrotik_change, mikrotik_read, mikrotik_switching
 
 MAX_LEN = 500
 
@@ -160,7 +160,7 @@ _TIER2 = {
 _NO_RULES_YET = frozenset({"cisco"})
 
 
-def classify(platform, command, mgmt_address=None):
+def classify(platform, command, mgmt_address=None, mgmt_interface=None):
     """Return Classification(tier, rule, reason) for a free-form command. Never raises."""
     if not isinstance(platform, str) or not isinstance(command, str):
         return _t3("tier3:bad-input", "platform and command must be text")
@@ -180,6 +180,8 @@ def classify(platform, command, mgmt_address=None):
             return _t3("tier3:shell-syntax",
                        "chaining, pipe, redirect, substitution or control character")
         found = mikrotik_change.classify_change(command, mgmt_address)
+        if found is None:
+            found = mikrotik_switching.classify_switching(command, mgmt_interface)
         if found is not None:
             return Classification(*found)
         return _t3("tier3:unknown", "not a recognised command; unknown commands are Tier 3")

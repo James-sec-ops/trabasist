@@ -13,6 +13,7 @@ from trabasist_server.tools.command_allowlist import PLATFORMS
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 _NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 _LABEL_RE = re.compile(r"^[A-Z0-9_]{1,32}$")
+_IFACE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$")
 _HOST_RE = re.compile(r"^(?=.{1,253}$)([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$")
 
 
@@ -33,6 +34,7 @@ class Device:
     credentials: str
     tag: str = DEFAULT_TAG
     change_mode: bool = False
+    mgmt_interface: str = ""
 
 
 @dataclass(frozen=True)
@@ -81,7 +83,10 @@ def _parse_device(raw):
     change_mode = raw.get("change_mode", False)
     if not isinstance(change_mode, bool):
         raise InventoryError(f"invalid change_mode for {name}: must be true or false")
-    return Device(name, address, platform, port, label, tag, change_mode)
+    mgmt_interface = raw.get("mgmt_interface", "")
+    if not isinstance(mgmt_interface, str) or (mgmt_interface and not _IFACE_NAME_RE.fullmatch(mgmt_interface)):
+        raise InventoryError(f"invalid mgmt_interface for {name}")
+    return Device(name, address, platform, port, label, tag, change_mode, mgmt_interface)
 
 
 def load_inventory(path=None):

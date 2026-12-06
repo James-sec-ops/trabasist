@@ -251,8 +251,8 @@ _COMMANDS = (
     ("/system ntp client set ", _ntp_client_set),
     ("/system ntp client servers add ", _ntp_server_add),
     ("/ip route add ", _route_add),
-    ("/interface bridge add ", _bridge_add),
-    ("/interface bridge port add ", _bridge_port_add),
+
+
 )
 
 
