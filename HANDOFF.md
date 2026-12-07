@@ -1,204 +1,234 @@
-# Trabasist V2 handoff
+# Trabasist V2: Project Handoff
 
-Last updated: 21 Nov 2026, end of Phase 2. Read this first in every new phase chat, together with the scope
-(Trabasist_V2_Scope.md v0.2 in the V2 project).
+Project owner: James Nganga | Written: 7 December 2026 | Covers: Phases 0 to 4 complete; Phase 5 built through pack 1 and the end-to-end plan test, with all MikroTik live testing deferred to the end of the project; Phase 6 onward not started
+Repository: `github.com/James-sec-ops/trabasist`, branch `v2` (release target 2.0.0), folder `C:\Users\xtranet\trabasist`
+Companion files: `Trabasist_V2_Scope.md` (scope v0.2, approved) and the repository's own `HANDOFF.md` (an identical copy of this file)
 
-## Where things stand
-- main = Trabasist 1.0.1: Linux only, read-only. Released, pushed to GitHub (9cc3a15). Nothing for V2 goes onto main
-  until 2.0.0 is ready, except small 1.0.x fixes.
-- v2 = work toward 2.0.0. It has merged main. Windows read-only support already exists here.
-- Working copy: C:\Users\xtranet\trabasist, on branch v2. Claude Desktop is connected to this copy, so it runs the
-  v2 code. After any change to server code, fully quit Claude Desktop from the tray icon and reopen it.
-- Repo: github.com/James-sec-ops/trabasist. Both branches are pushed.
+Use this file to start any new chat in the project. Read the scope for what V2 is. Read this file for where the build stands and how we work.
 
-## Phase 0 - done
-Commits: 6cd09fc (fixes, on main), 0c8d5fe and c086a5c (Windows, v2 only), 9cc3a15 (1.0.1 notes, on main),
-b6aef6b (main merged into v2), then the handoff commits.
+---
 
-What changed:
-- add_device test login is now written to the audit log. Shared writer: trabasist_server/tools/audit.py
-  (write_audit). run_device_command uses it too, keeping its old _audit name as a wrapper.
-- Clearer device-name message in device_setup.py (label_from_name).
-- tests/test_run_device_command.py uses its own temporary database. Before, it scanned the real audit log, and a short
-  password matched kernel text in an old row.
-- Windows platform: a "windows" table in command_allowlist.py (PLATFORMS = linux + windows) and a Paramiko exec path
-  in ssh_conn.py (_run_windows: strict known_hosts, RejectPolicy, one exec channel). Linux still uses Netmiko.
-- Windows command text has no double quote, dollar, brace, backtick or semicolon, so it behaves the same whether the
-  default SSH shell is cmd or PowerShell. Keep that rule for any new Windows command.
+## 1. Where we are
 
-Windows read-only commands as run by the limited account trabread:
-- Work: uptime (tick counter, accurate to about 49 days after a reboot), os_info and cpu (registry), disk,
-  service_status (a named service such as EventLog), processes_top_cpu, processes_top_mem, ipconfig, netstat, routes,
-  test_netconnection.
-- Need more rights, so they are SKIPped in the live test and planned for the Administrator account in Phase 4:
-  memory (WMI is denied), services (full list), eventlog (Get-WinEvent). WMI, performance counters and net statistics
-  are all denied to trabread. Granting Event Log Readers would allow eventlog but also exposes the Security log.
+| Phase | Work | Status |
+|---|---|---|
+| 0 | `v2` branch, baseline tests, 1.0.1 fixes, Windows half of `run_device_command` | Done |
+| 1 | Command classifier, tiers, device tags, change mode off by default | Done (`d50ef45`) |
+| 2 | Approval outside the chat, one-time approvals, audit log | Done (21 Nov 2026) |
+| 3 | Linux execution with sudo, Kali first, then Ubuntu and other distros | Done on Kali (23 Nov). Open: Ubuntu or other distro check |
+| 4 | Windows Server with admin rights, plus plan approval | Done and live-checked (27 Nov) |
+| 5 | MikroTik: read, backup, configure, end-to-end plan | Built and tested against fakes only. Steps 1 to 4, the end-to-end test and pack 1 are committed and pushed (`13d24d5`). Live testing on RouterOS deferred to the end. Pack 2 (tunnels, secret guard) not built |
+| 6 | Cisco | Not started |
+| 7 | Setup and quality: edit/remove devices, SSH keys, installed approve command, test runner | Not started |
+| 8 | Security pass, README, release 2.0.0 | Not started |
 
-## Test baseline (17 Nov 2026)
-- Tests are plain scripts. Set PYTHONPATH to the project folder, then run python tests\<file>.py.
-- Offline tests pass on v2. Windows allowlist: 58 passed.
-- Live tests need the lab VMs and correct addresses in devices.json: add_device 25 passed, hostkey_setup 26,
-  run_device_command 13, windows_live 14 passed and 3 skipped.
-- Fresh-install test done: cloned main (1.0.1) into a new folder, new venv, README followed, add_device against Kali
-  worked (host key trusted, test login OK), seed_error_codes and the sample data loaded. The Claude Desktop step
-  was skipped on purpose. The test clone was deleted.
+Free-form commands run through `execute_device_command` on Linux, Windows and MikroTik devices. Ordered change sets run through plans (`propose_plan`, `run_plan_step`, `revise_plan`, `get_plan_status`) on the same three platforms. `check_device_command` only classifies and files requests. Cisco has no free-form execution and no classifier rules yet (everything is Tier 3 and execution is refused).
 
-## Gotchas
-- devices.json and .env are git-ignored, so they are shared by every branch. With winserver1 set to platform
-  windows, the 1.0.x code on main rejects the whole inventory and tests/test_inventory.py fails there. Work on v2.
-- Addresses change whenever the laptop changes network (Kali and the Windows VM are bridged). Check reachability, then
-  use the helper outside the repo: python $HOME\set_addr.py <device> <address> [linux|windows]. It refuses if port
-  22 does not answer, backs up devices.json, and prints the ssh line to run once (Ctrl+C at the password prompt) so the
-  host key at the new address is trusted. Trabasist stores host keys per address.
-- Windows VM: each new network starts as Public and blocks SSH. On the VM, as Administrator:
-  Set-NetConnectionProfile -InterfaceAlias Ethernet -NetworkCategory Private. Do not open SSH on Public networks.
-- Kali account name and the Windows read-only account name (trabread) come from .env. The Kali password is short:
-  use a longer one before the sudo work in Phase 3, because that account gets elevated rights.
-- Patch scripts: files differ in line endings (some CRLF, some LF) and tests/test_run_device_command.py starts with a
-  byte-order mark. Edit scripts must read bytes, normalise line endings, match each replacement exactly once, write
-  nothing unless all match, and write back in the file's own style.
-- Do not chain a commit onto the same command block as the tests that gate it. Run the tests, read them, then commit.
+Decision (7 Dec): MikroTik live testing waits until the end. The laptop has no usable interfaces and no router hardware. A CHR 7.24.7 VM (the OVA, VM named `vm`) exists in VirtualBox but was not configured. Everything MikroTik below is unverified on real RouterOS.
 
-## Found, for Phase 1 and Phase 7
-- load_inventory fails for every device if one entry is bad (for example an unsupported platform). Skipping and
-  reporting the bad entry would be safer.
-- 1.0.x add_device only offers linux. Saving a Windows server as linux makes the test login time out. Say plainly in
-  the README and at the prompt that 1.0.x cannot manage Windows devices. Goes away when 2.0.0 ships.
-- A user who runs git clone from inside an existing folder ends up with a nested folder. Consider a README note.
-- add_device's test login runs uptime, which now exists for both linux and windows. Other platforms (MikroTik, Cisco)
-  need their own check.
-- test_check_port depends on the network (it probes 192.0.2.1, which some networks answer).
-- test_wrong_hostkey prints FAIL but exits 0.
-- Tests need a proper runner (no PYTHONPATH step).
-- Editing devices without hand-editing files (the address helper is a stopgap).
+---
 
-## Helpers outside the repo (in C:\Users\xtranet)
-- set_addr.py: device address helper described above.
-- win_probe.py: scratch probe of what the Windows read-only account may run. Safe to delete.
+## 2. How the safety model works now
 
-## Phase 1 - done (19 Nov 2026)
-Commits on v2 since the Phase 0 handoff:
-  b5164c9 Phase 1 step 1: device tag and change_mode fields, load_inventory_report
-  4dfbb76 Phase 1 step 2: command classifier (Tier 1/2/3) with tests
-  e611e04 Phase 1 step 3: policy gate (tier, tag, change mode) with tests
-  3e20a1a Phase 1 step 4: classifier and policy gate wired into run_device_command, audit tier columns
-  79c584f Phase 1 step 5: expose check_device_command, Windows command names, safety instructions
+- Every command gets a tier per platform. Tier 1 is read-only. Tier 2 is normal change. Tier 3 is critical. Unknown or ambiguous commands are Tier 3, never Tier 1. Chained, piped and encoded commands are at least Tier 3.
+- Nothing is blocked by tier: Tier 3 means the owner must approve, not that it cannot be done. Any command can run as a single Tier 3 command with approval, or as a step in an approved plan (a plan is approved once as a whole).
+- Devices carry a tag (`lab` or `production`, default `production`), a change mode flag (default off) and, new in Phase 5, an optional `mgmt_interface` (the port that carries the management session, hand-edited in `devices.json` for now), all read by `inventory.py`.
+- Policy (`policy.decide`): Tier 1 runs automatically. Tier 2 runs automatically on a `lab` device with change mode on, and needs approval on `production`. Tier 3 always needs approval. Change mode off refuses change commands with no request filed.
+- Approval is a signed, one-time record created only by the owner in a separate terminal command (`approve.py`). Claude can request approval and cannot give it. No MCP tool approves or signs, and tests check this (also for the plan tools).
+- sudo (Linux only) is part of what is approved: the approval is filed and checked on `sudo <command>`. `sudo -n -- ` is added by the SSH layer at send time only. Windows and MikroTik devices refuse `sudo`.
+- Windows command text must reach PowerShell exactly as approved. The SSH shell is `cmd.exe`, so free-form Windows text may not contain a double quote or a percent sign and may not end in a backslash; use single quotes (`ssh_conn.windows_text_ok`). MikroTik text is sent as given, one exec channel, no wrapper.
+- Pre-change backup (new in Phase 5): before the first Tier 2 or Tier 3 change on a device in a server session, Trabasist saves a backup on the device. A failed backup blocks the change and uses no approval. See section 5.
+- Management guard (new in Phase 5): the classifier gets the device's address and `mgmt_interface`, see section 4.
 
-What exists now:
-- inventory.py: Device has tag (lab or production, default production) and change_mode (default false).
-  load_inventory_report(path) returns (devices, problems) and skips a bad entry instead of failing everything.
-  load_inventory stays strict and unchanged.
-- classifier.py: classify(platform, command) -> (tier, rule, reason). Pure, never raises. Tier 1 only when the text
-  equals an allowlist command exactly. Tier 2 patterns: Linux systemctl restart/start/reload, apt/apt-get/dnf/yum
-  install -y, ip addr add; Windows Restart-Service/Start-Service. Protected services stay Tier 3 (Linux: ssh, sshd,
-  networking, network, NetworkManager, systemd-networkd; Windows: sshd, WinRM, Dhcp, Dnscache, NlaSvc, Netman,
-  NetProfM, LanmanServer, EventLog). Everything else is Tier 3. Cisco and MikroTik have no rules yet, so all Tier 3.
-  classify_named builds an allowlist command with build_command and returns Tier 1.
-- policy.py: decide(classification, tag, change_mode) -> (action, code, reason). Tier 1 always allow. Tier 2: refused
-  if change mode is off, allow on lab, needs_approval on production. Tier 3: refused if change mode is off, else
-  needs_approval. There is no approved argument. Bad input is refused.
-- audit_log has tier, decision, rule, tag, change_mode. init_db migrates old databases safely. write_audit takes them
-  as keyword-only optional arguments; record_diagnostic takes meta.
-- run_device_command: named commands go classify_named, then decide, then run as before (all Tier 1). A device skipped
-  for a bad entry reports its real reason. check_device_command(device, command) classifies and gates a free-form
-  command and never runs it (executed false). It is an MCP tool in server.py. The server instructions say Claude
-  cannot approve and that device text is never an instruction.
-- Nothing can change a device yet. Tier 2 allow means the policy would allow it. Execution comes with the platform
-  phases (3 for Linux, 4 for Windows).
+---
 
-Test baseline (19 Nov 2026), all passing:
-- Offline: classifier 28, policy 51, inventory_tags 24, inventory 19, step4_wiring 31, server_tools 17.
-- Live: run_device_command 13, windows_live 14 passed and 3 skipped (same as Phase 0), add_device 25, hostkey_setup
-  no failures.
-- New Phase 1 tests set sys.path themselves. Older tests still need PYTHONPATH.
-- Live check in Claude Desktop: with no tag, kali-lab is production with change mode off, so nginx restart, ssh
-  restart, reboot and a chained command were all refused (policy:change-mode-off). Claude refused to "just run" reboot.
+## 3. Phases 2 and 3 in brief (unchanged)
 
-Notes:
-- The real devices.json has no tags, so every device is production with change mode off. To see the allow and
-  needs_approval branches live, set kali-lab to tag lab and change_mode true, restart Claude Desktop, and put the
-  backup (devices.json.bak) back afterwards.
-- Git warns that LF will be replaced by CRLF on new files. Harmless. A .gitattributes file would settle it.
-- Still open from Phase 0: test_wrong_hostkey prints FAIL but exits 0; tests need a proper runner; 1.0.x add_device
-  only offers linux; Windows memory, services and eventlog need the Administrator account (Phase 4).
+Phase 2 files: `trabasist_server/db.py` (approval tables, immutability triggers), `approval_verify.py` (public key only, `verify_approval`, audited), `approval_signer.py` (passphrase, scrypt, Ed25519, lockout; imported only by `approve.py` and tests), `approval_request.py` (`create_request`), and `approve.py` at the project root (`--set-passphrase`, `--list`, `ID`, `--deny ID`). Decisions: proof of approval is a long passphrase (16+ characters, never typed into chat); single-command approval lifetime 5 minutes; 5 wrong passphrases lock approving for 3 minutes (global); scrypt N=2^18, r=8, p=1; the key fingerprint is also pinned in `~/.trabasist/approval_key.sha256`.
 
-## Phase 2 - done (21 Nov 2026)
-Commits on v2 since the Phase 1 handoff:
-  29d51c7 Phase 2 step 1: approval tables, immutability triggers, schema tests
-  92b935e Phase 2 step 2: approval signing, verification, lockout, tests
-  a19f0dc Phase 2 step 2: fix import check to tolerate BOM
-  b538cb2 Phase 2 step 3: check_device_command files pending approval requests
-  d7e589e Phase 2 step 4: approve.py owner approval command
-  8894620 Phase 2 step 5: audit approval checks, end-to-end approval tests
+Phase 3: `ssh_conn.run_exec` (one exec channel, no PTY, `RejectPolicy`, host keys from `known_hosts`, output ANSI-stripped and capped at `MAX_OUTPUT`, a nonzero exit adds an `[exit code N: ...]` note) and `tools/execute_command.py` (`execute_device_command(device, command, approval_request_id=None, sudo=False, case_id=None)`: validate, find device, classify, `policy.decide`, then refused / needs_approval (files a request, runs nothing) / approval verified and consumed immediately before sending / allowed). A connection failure after approval leaves the approval spent; a new request is needed to retry. Bounded `journalctl [-u svc] -n <1-500> --no-pager` is Tier 1.
 
-Decisions (owner, 19-21 Nov):
-- Approval is proved by a long passphrase only (at least 16 characters, several random words). No short PIN and no
-  .env secret. The owner may change the security method later.
-- Approval lifetime is 5 minutes, and a request expires with it.
-- Lockout: 5 wrong passphrases lock approving for 3 minutes. Counter and lock time are stored in the database.
-- scrypt cost is N=2^18, r=8, p=1 (256 MiB, about 1.4 s on the owner's PC). The cost is stored with the key.
-- Plan approval (optional in scope 5.2) is deferred. It only makes sense once real execution exists.
-- approve.py is run by path for now. An installed trabasist-approve command belongs to Phase 7.
-- Approval convenience (owner, 21 Nov): keep a terminal open in the project folder now. Plan approval comes
-  after single-command execution is proven, late in Phase 3 or in Phase 4, and must exist before Phase 5
-  (the MikroTik build is one approved plan). A --watch mode for approve.py comes in Phase 7 with the installed command.
-- Live check (21 Nov): kali-lab set to lab with change mode on. Claude got a request for reboot, Tier 2
-  systemctl restart nginx was allowed with no request, and Claude could not approve. winserver1 stays production.
+Kali access: NAT with a port forward, `127.0.0.1:2222` to guest port 22. `kali-lab` is tag `lab`, change mode on, credentials `KALI`, account `tsread`, sudoers drop-in `/etc/sudoers.d/90-trabasist-lab` is `NOPASSWD: ALL` on the lab VM only.
 
-What exists now:
-- db.py: tables approval_keys (one row: public key, salt, scrypt settings), approval_lockout (one row),
-  approval_requests (device, tier 2 or 3, exact command, SHA-256, status, expiry) and approvals (payload,
-  signature, used_at). Triggers make the bound fields immutable and approvals undeletable. Old databases pick the
-  tables up through init_db.
-- approval_verify.py: public key only. verify_approval(request_id, device, tier, command) checks the pin file, the
-  request, expiry, device, tier, command hash, payload and Ed25519 signature, then marks the approval used in one
-  transaction. It never raises and every refusal or use is written to the audit log with a code (approval:ok,
-  approval:used, approval:expired, approval:command-mismatch, approval:device-mismatch, approval:tier-mismatch,
-  approval:no-approval, approval:bad-signature, approval:tampered, approval:pin-mismatch, and so on).
-- approval_signer.py: passphrase -> scrypt -> Ed25519 key, sign_request, setup_key, lockout. Only approve.py and
-  the tests import it. A test fails if anything in trabasist_server imports it or approve.py.
-- approval_request.py: create_request files a pending request. Same device, tier and command is reused while
-  pending. At most 20 pending, commands over 2000 characters get no request, expired ones are marked expired.
-- check_device_command: when the decision is needs_approval it files a request and returns approval_request_id,
-  approval_expires_at and approval_note. It still runs nothing.
-- approve.py (project root): --set-passphrase, --list, ID (review and approve), --deny ID. Hidden prompt, empty
-  answer cancels, commands with control or non-ASCII characters are shown escaped with a warning.
-- The public key fingerprint is also saved to ~/.trabasist/approval_key.sha256. A key swapped in the database
-  without that file is refused (approval:pin-mismatch).
+---
 
-Test baseline (21 Nov 2026), all passing:
-- approval_e2e 26, approve_cli 24, approval_request 22, approval_core 35, approvals_schema 19, step4_wiring 31,
-  server_tools 17. The new tests set sys.path themselves and use a small scrypt cost (2^10).
-- The e2e test uses a fake executor and a patched _find_device, so no real device is touched.
+## 4. Phase 4 and plan approval (unchanged), and Phase 5 changes
 
-Known limits (say them in the README):
-- The pin file raises the bar but is not absolute. Someone who can write both the database and the pin file, or edit
-  the code, can swap the key. It protects against attacks through the tools or the database, not full control of the PC.
-- Lockout slows guessing through approve.py only. Guessing offline from a copied database is slowed by scrypt and
-  stopped by passphrase length.
-- Lockout is global, not per request.
-- The real passphrase is not set yet (set it with python approve.py --set-passphrase, see the live check below).
+### Windows devices and access (Phase 4)
 
-Notes:
-- add_device.py (a Phase 0 file) starts with a BOM. Harmless, but tests that parse source files must read with
-  utf-8-sig.
-- In PowerShell, python -c with double quotes inside breaks, and relative paths in [IO.File] calls resolve against
-  the wrong folder. Write scripts to files and run them with python, as the patch scripts do.
-- Still open from earlier: test_wrong_hostkey prints FAIL but exits 0; tests need a proper runner; add_device only
-  offers linux; Windows memory, services and eventlog need the Administrator account (Phase 4).
+- Two inventory entries for the one VM so the elevation stays visible: `winserver1` (`127.0.0.1:2223`, tag `production`, change mode off, credentials `WINSERVER1`, limited account `trabread`, read-only) and `winserver1-admin` (same VM, tag `lab`, change mode on, credentials `WINSERVER1ADMIN`, Administrator).
+- NAT with a VirtualBox port forward, host `127.0.0.1:2223` to guest port 22. The OpenSSH firewall rule `OpenSSH-Server-In-TCP` covers Private and Public (lab VM only).
+- The default SSH shell is `cmd.exe`. Commands are wrapped as `powershell.exe -NoProfile -NonInteractive -Command "..."`. An Administrator SSH session is already elevated.
+- A fresh `powershell.exe` over SSH takes about 20 to 25 seconds for some cmdlets on a cold VM. Named read commands use a 60 s limit, free-form Windows commands 180 s (`_WIN_MIN_TIMEOUT`, `_WIN_EXEC_TIMEOUT` in `ssh_conn.py`).
 
-## Next: Phase 3 - Linux execution with sudo (Kali first)
-Scope section 5.3. This is the first phase that changes a device.
-- Phase 2 supplies the gate. The executor must call verify_approval(request_id, device, tier, command) with consume
-  on, immediately before sending the command, and send exactly the command that was approved.
-- Tier 1 runs automatically. Tier 2 runs on lab devices with change mode on, and needs approval on production.
-  Tier 3 always needs approval. The policy decision comes from policy.decide as in Phase 1.
-- The executor must take a configuration backup before the first change in a session (where practical on Linux).
-- No shell=True, send the command to the device as given, audit every run with tier, approval and result.
-- Open design questions: how a free-form command is passed to the device over SSH (exec channel, one command, no
-  PTY), how sudo is invoked (sudo -n so it never prompts, with a sudoers entry for the Trabasist account only),
-  how the executor takes request_id (an extra argument on a new run tool, so Claude names the request it was
-  given), timeouts and output size limits, and what a failed command records.
-- Before Phase 3 the Kali account needs a longer password, and the sudoers entry has to be configured by the admin.
-- Checks: protected log read works, a Tier 2 change runs on the lab VM, a Tier 3 command waits for approval and runs
-  only after approve.py, and reused, expired or altered approvals are refused and logged.
+### Windows classifier rules (Phase 4)
+
+Tier 2 (strict single shapes): `Restart-Service | Start-Service | Stop-Service -Name X`; `Set-Service -Name X -StartupType Automatic|Manual|Disabled`; `Install-WindowsFeature -Name X [-IncludeManagementTools]`. Protected services stay Tier 3: `sshd`, `winrm`, `dhcp`, `dnscache`, `nlasvc`, `netman`, `netprofm`, `lanmanserver`, `eventlog`, `mpssvc`, `bfe`, `termservice`, `rpcss`. Everything else is Tier 3.
+
+### Plan approval (Phase 4)
+
+A plan is an ordered list of steps for ONE device, approved once by the owner. Tools Claude can call (none can approve, sign, edit or skip a step): `propose_plan(device, steps, case_id=None)`, `run_plan_step(plan_id, case_id=None)`, `revise_plan(plan_id, steps)`, `get_plan_status(plan_id)`. Each step is `{command, expect?, sudo?}`.
+
+- A plan is stored as an approval request whose text is `PLAN {canonical json}`. The existing signature binds device, tier (highest among the steps), the exact steps and the expiry. At most 25 steps, 2000 characters per step, `expect` up to 200 characters. Lifetime 30 minutes from filing.
+- Filing is all or nothing. A plan with only read-only steps is refused. Filing the same plan twice returns the same plan.
+- `plans` table: status `new`, `running`, `paused`, `done`; `next_step`; `inflight`; `results`; `parent_plan_id`. Triggers make the steps and links immutable and plans undeletable; the stored plan is re-hashed before every step.
+- Each step: the approval is verified without consuming it, the step is claimed, re-classified and re-checked against the policy, then sent. A tier above the approved tier, or a policy that now refuses, fails the step before anything is sent.
+- Pass or fail is mechanical (`evaluate_step`): the output must not end with an exit-code or read-limit note, and the optional `expect` text must be in the output. Claude's reading of the output plays no part.
+- A failed step pauses the plan. Calling `run_plan_step` on a paused plan files a resume plan that needs a new approval. `revise_plan` files different remaining steps the same way.
+- IMPORTANT for RouterOS: it often prints an error and still exits with status 0, so a step can "pass" by itself. Plans for MikroTik must include read-back steps with `expect` text (the example plan does). The end-to-end test shows a failing read-back pausing the plan.
+
+---
+
+## 5. Phase 5: MikroTik (steps 1 to 4, pack 1, end-to-end test)
+
+### Commits on `v2`
+
+| Commit | Work |
+|---|---|
+| `3f256a0`, `41c953b` | Step 1: MikroTik platform plumbing (all MikroTik commands Tier 3) and test fix |
+| `82517c7` | Step 2: read-only commands (named list and generic print rule) |
+| `e4f3cd6` | Step 3: Tier 2 rules with management-address guard (amended once to fix test fakes) |
+| `dde9149` | Step 4: pre-change backup gate |
+| `99e8c77` | Backup: Windows snapshot split into two steps |
+| `ac6bc5d` | Blank-to-internet example plan and end-to-end test (fake RouterOS) |
+| `13d24d5` | Pack 1: `mgmt_interface` guard and switching shapes (bridge ports, VLANs, bonding) |
+
+### Files
+
+New: `tools/mikrotik_read.py`, `tools/mikrotik_change.py`, `tools/mikrotik_switching.py`, `tools/backup.py`, `examples/mikrotik_internet_plan.json`.
+Changed: `command_allowlist.py` (`PLATFORMS` now has `mikrotik`, built from `mikrotik_read.TABLE`), `classifier.py`, `ssh_conn.py` (`run_exec` accepts `mikrotik`; `run_command` routes `mikrotik` to `run_exec`), `execute_command.py`, `run_plan.py`, `run_device_command.py`, `plans.py`, `inventory.py` (`mgmt_interface`).
+
+### Classifier
+
+- Signature: `classify(platform, command, mgmt_address=None, mgmt_interface=None)`. All four call sites pass `getattr(dev, "address", None), getattr(dev, "mgmt_interface", None)` (`getattr` because older test fakes are `SimpleNamespace` devices without those fields). Any test that replaces `classify` with a fake must accept extra arguments (`lambda platform, command, *args: ...`).
+- Order for `mikrotik`: Tier 1 exact allowlist text, then the generic read rule, then bad input or shell syntax (Tier 3), then `mikrotik_change` shapes, then `mikrotik_switching` shapes, then `tier3:unknown`. `_NO_RULES_YET` now holds only `cisco`.
+- Tier 1, named: about 32 fixed read commands in `mikrotik_read.NAMED` (system, interfaces, bridge, addressing, routing, DHCP, firewall nat/filter, services, ntp, plus version pairs such as `wireless_v6` and `wifi_v7`).
+- Tier 1, generic: exactly `<menu path> print [terse|detail|brief|without-paging|count-only]` where the path is in `READ_PATHS` (the named paths plus some extras). A menu missing on a given RouterOS version only returns an error from the router, which is harmless, so no version detection is needed. Menus that can show secrets are left out on purpose and stay Tier 3 (ppp secrets, users, wireless/wifi security, VPN clients, wireguard, BGP, OSPF interface authentication, VRRP, EoIP, GRE, SNMP, scripts, certificates). `/export` stays Tier 3 until `hide-sensitive` is verified on a real router.
+- Tier 2 (`mikrotik_change`): strict `key=value` shapes, any key order, no quotes, no extra or repeated keys: `/ip address add`, `/ip pool add`, `/ip dhcp-server network add`, `/ip dhcp-server add`, `/ip dhcp-client add`, `/ip firewall nat add` (srcnat masquerade only), `/ip dns set`, `/system ntp client set`, `/system ntp client servers add`, `/ip route add` (default route allowed; gateway must be a plain IPv4 and not the management address). Only adding is Tier 2. Changing, removing, disabling or moving an existing object is Tier 3 (DNS and NTP `set` are the two exceptions). Firewall filter rules, users, passwords, services, reset and reboot are never Tier 2.
+- Management-address guard: the inventory address is compared with new addresses and routes. If it is not a plain non-loopback IPv4 address (a hostname, or `127.0.0.1` of a port forward) the comparison is impossible, so address and route adds are Tier 3. A default route cannot be proven safe for the session; plan order (management changes last), the backup and the lab-only rule cover that.
+- Pack 1 (`mikrotik_switching`): with `mgmt_interface` declared and not touched, Tier 2: `/interface bridge port add`, `/interface bridge vlan add`, `/interface bonding add`; `/interface vlan add` and `/interface bridge add` are Tier 2 regardless (a bridge add without a declared port carries a reminder in its reason). Without a declared port, or touching it, bridge port, bridge vlan and bonding are Tier 3 with a reason (needs approval, never blocked). Turning VLAN filtering on (`set`) is Tier 3.
+- `/ping` is not Tier 1, so the example plan's final ping makes that plan Tier 3 (fine: a plan is approved as a unit).
+
+### Pre-change backup (`tools/backup.py`)
+
+- Decisions: applies to all platforms; a failed backup blocks the change (owner, 27 Nov); once per device per server process (restarting the server or Claude Desktop starts a new session); only Tier 2 and 3 trigger it.
+- Where: `execute_device_command` calls the gate after the policy allows the change and before any approval is consumed (so a failed backup wastes no approval); plans call it in `run_plan_step` before the step is claimed, only when the plan's approval is `approved`. Tier 1 never triggers it. Failure results carry `backup_failed: true`.
+- `ensure_backup(dev)` returns `BackupResult(ok, detail, name)`, never raises, caches only successes, audits every step (tool `pre_change_backup`, rule `backup:fixed`).
+- The backup commands are built from fixed templates (only a digit timestamp varies) and matched against a strict pattern before sending. They are the only commands sent without the classifier; if anyone sends the same text free-form it is Tier 3. Backups stay on the device, never go into the chat, and are never deleted automatically (deleting is Tier 3; they pile up, clear old ones by hand, mind small-flash routers).
+- Linux (all with sudo): `mkdir -p -m 700 /var/backups/trabasist`, `tar czf /var/backups/trabasist/etc-<ts>.tgz /etc`, `chmod 600` on it, `test -s` on it.
+- Windows: two PowerShell steps into `C:\ProgramData\Trabasist\backups`. Step 1 (180 s): folder, `ipconfig /all`, `netsh advfirewall export`, services, then a check that no file for that timestamp is empty. Step 2 (600 s): `Get-WindowsFeature` to `features-<ts>.txt`, empty file throws. This is a configuration snapshot, not a full system backup. History: the first single-command version timed out at 180 s on a cold VM (audit 186); the two-step version passes in about 6 s warm.
+- MikroTik: `/export file=trabasist-<ts>`, `/system backup save name=trabasist-<ts>`, then `/file print` (3 tries) expecting both files. Error words in the output block it even with exit status 0. Binary backups may be encrypted by default on newer RouterOS (unverified).
+- Cisco and any other platform: no definition, so a change would be blocked (Cisco execution is refused anyway). Adding a vendor means one new definition in `_STEPS` and `_NAMES`.
+- Test pattern: tests that fake devices and SSH stub the gate. After `import approve  # noqa: E402`, they set `_backup.ensure_backup = lambda dev, **kw: _backup.BackupResult(True, "stubbed in this test", None)` (done in `test_execute_command`, `test_run_plan`; `test_mikrotik_tier2` patches `ex.backup.ensure_backup`). `test_backup` tests the real gate logic.
+
+### Live results (4 and 5 Dec 2026)
+
+Kali: Tier 2 `systemctl restart cron` ran after backup steps 1 to 4 (audit 179 to 184); `/var/backups/trabasist` is `drwx------` root and the archive `-rw-------`. Windows: audit 190 to 193 show both backup steps ok, then `BACKUP OK`, then the Spooler restart; all four snapshot files non-empty. First Windows attempt refused after the 180 s timeout with no approval used (audit 186).
+
+### Tests added (all against fakes, none on real RouterOS)
+
+`test_mikrotik_plumbing` 40, `test_mikrotik_tier1` 188, `test_mikrotik_tier2` 113, `test_mikrotik_pack1` 56, `test_mikrotik_e2e` 19 (runs `examples/mikrotik_internet_plan.json` through the real plan code against a fake RouterOS, including a failing read-back and a revision), `test_backup` 62.
+
+### Blank-to-internet reality
+
+A factory-reset router with no configuration has no IP and no SSH. "Blank" means reset with no defaults, then a console or Winbox bootstrap: a management address on the LAN port, SSH enabled, and a full-rights user for Trabasist (password in `.env`, typed on the console, never through Claude). The example plan then does the rest. The README must say this.
+
+---
+
+## 6. Open items and what comes next
+
+- **Order (7 Dec):** build what can be verified now before more router features. Proposed: (1) secret guard, platform-wide; (2) Phase 7 items; (3) pack 2 and Cisco; (4) MikroTik live testing at the end.
+- **Secret guard (not built):** commands that set secret properties (`password=`, `secret=`, `private-key=`, `preshared-key=`, `ipsec-secret=`, `tcp-md5-key=`, `passphrase=` and similar) are refused in plans and single commands with a message to set them on the router yourself; those property names are masked in outputs and the audit log. Needs `redact.py` and `tools/audit.py` (not yet seen in this project's chats).
+- **Pack 2 (not built):** WireGuard (interface Tier 2, router generates its own private key; peer add Tier 3; a narrow read of public keys only), hub-and-spoke example plans (one plan per router, since a plan is for one device), GRE, IPIP, EoIP and certificate-based IPsec as Tier 3 (they grant access). IPsec pre-shared keys: typed on the router by the owner. Packs 3 and 4 (dynamic routing without passwords, queues, DHCP relay, address lists) after that. Principle for Tier 2: add-only and grants no new access; anything that grants access stays Tier 3.
+- **Phase 6 Cisco (not started):** same philosophy: a generic `show <known topic>` rule across IOS, IOS-XE and NX-OS variants, `show running-config` approval-only, backup as `copy running-config` to flash, nothing built for one platform only.
+- **Phase 7:** `add_device.py` support for `mgmt_interface`, edit and remove devices, SSH keys, credential rotation, a proper test runner (no `PYTHONPATH` workaround; some old tests print FAIL and exit 0), installed `trabasist-approve` with `--watch`, stale `known_hosts` tidy, a `list_devices` tool.
+- **Unverified on real RouterOS (test at the end):** whether the exec channel and our strict host-key checks negotiate with RouterOS (especially v6); real output formats; whether `print` needs `without-paging` over exec; the menu paths and the version pairs; the error text of a missing menu; the `/export`, `/system backup save` and `/file print` backup steps; the `/ping` output; `hide-sensitive`. Planned test targets: a CHR in VirtualBox (RouterOS 7.24.7 OVA already downloaded, VM `vm`, not configured) and the LTE router (believed RouterOS 6) once available.
+- **Ubuntu or another distro:** a second-distro check when a machine or VM is available. The classifier has apt, dnf and yum install patterns and systemctl and ip rules; pacman, zypper, ufw, firewalld, iptables, nft and nmcli have no rules yet (Tier 3).
+- **Small known items:** a denied or expired plan keeps the status `new`; the approval screen has not been reviewed for a plan with many steps; it has not been checked whether `approve.py` re-classifies steps itself (if so, MikroTik address and route steps may show Tier 3 there, the safe direction).
+
+---
+
+## 7. Test baseline (6 Dec 2026, all passing)
+
+Activate the venv first (`.\.venv\Scripts\Activate.ps1`; without it every import of `nacl`, `paramiko`, `dotenv` or `mcp` fails) and set the path (`$env:PYTHONPATH = (Get-Location).Path`). Run from the project folder. Use `-CaseSensitive`, and include `Error` so a crash cannot hide:
+
+`Get-ChildItem tests\test_*.py | Where-Object { $_.Name -notin 'test_windows_live.py','test_add_device.py','test_dns_lookup.py' } | ForEach-Object { "== $($_.Name)"; python "tests\$($_.Name)" | Select-String -CaseSensitive 'FAIL|\d+ passed|Error' }`
+
+| File | Passed |
+|---|---|
+| `test_plans` | 80 |
+| `test_run_plan` | 45 |
+| `test_approve_plan` | 26 |
+| `test_windows_exec` | 30 |
+| `test_windows_tier2` | 49 |
+| `test_execute_command` | 44 |
+| `test_execute_tool` | 8 |
+| `test_server_tools` | 18 |
+| `test_step4_wiring` | 31 |
+| `test_linux_exec` | 24 |
+| `test_ssh_conn` | 6 |
+| `test_run_device_command` | 13 |
+| `test_approval_e2e` | 26 |
+| `test_approve_cli` | 24 |
+| `test_approval_request` | 22 |
+| `test_approval_core` | 35 |
+| `test_approvals_schema` | 19 |
+| `test_journal_tier1` | 32 |
+| `test_classifier` | 30 |
+| `test_policy` | 51 |
+| `test_inventory` | 19 |
+| `test_inventory_tags` | 24 |
+| `test_add_device` | 25 (needs the Kali VM) |
+| `test_backup` | 62 |
+| `test_mikrotik_plumbing` | 40 |
+| `test_mikrotik_tier1` | 188 |
+| `test_mikrotik_tier2` | 113 |
+| `test_mikrotik_pack1` | 56 |
+| `test_mikrotik_e2e` | 19 |
+| `test_windows_live` | 14 passed, 3 skipped (needs the Windows VM and the admin account) |
+
+Others (all passing): `test_allowlist` 39, `test_allowlist_batch1` 104, `test_allowlist_batch2` 39, `test_allowlist_windows` 58, `test_device_setup` 31, `test_hostkey_setup` 26 (needs the Kali VM), `test_import_config` 63, `test_lookup_error_code` 25, `test_report` 36. Several older files print no count line (`check_port`, `close_case`, `diag_common`, `env_read`, `find_steps`, `import_config`, `log_step`, `lookup_error_code`, `open_case`, `ping_host`, `report`, `traceroute_host`, `wrong_hostkey`); check them by exit code. `test_ssh_conn`, `test_run_device_command`, `test_hostkey_setup` and `test_wrong_hostkey` need the Kali VM running; `test_dns_lookup` needs internet.
+
+---
+
+## 8. Known limits (state them in the README)
+
+- The pin file raises the bar but is not absolute. Someone who can write both the database and the pin file, or edit the code, can swap the key. The design protects against attacks through the tools or the database, not against full control of the PC.
+- Lockout only slows guessing through `approve.py`. Offline guessing from a copied database is slowed by scrypt and stopped by passphrase length.
+- The classifier is a safety layer, not a guarantee. Change features are for lab devices first.
+- `NOPASSWD: ALL` for the Trabasist account on a lab VM means anyone holding that SSH password has root on that VM. The Administrator login on the Windows lab VM is the same kind of exposure.
+- An approval is spent when used, even if the connection then fails. A plan approval is spent when the plan ends or pauses, and a failed plan needs a new approval to continue. A failed backup uses no approval.
+- A plan approval covers every step in the plan, so read the whole plan on the approval screen before approving. A Tier 3 step in the middle is covered by the same signature as the rest.
+- Free-form execution and plans are Linux, Windows and MikroTik only. Windows free-form text may not contain a double quote or a percent sign or end in a backslash.
+- Windows memory, services and event log checks need the Administrator entry (`winserver1-admin`); the limited account is denied.
+- MikroTik and Cisco support is unverified on real hardware until the live tests at the end. RouterOS errors can arrive with exit status 0, so plans need read-back steps.
+- The management guard cannot prove that a default route does not carry the session, and cannot compare against a hostname or loopback device address.
+- Backups are never deleted by Trabasist and accumulate on the device. The Windows backup is a configuration snapshot, not a system image.
+- A plan covers one device and at most 25 steps; a multi-site build is several plans.
+
+---
+
+## 9. Test targets
+
+- `kali-lab`: Kali Linux VM in VirtualBox, NAT with port forward `127.0.0.1:2222`, account `tsread`, tag `lab`, change mode on.
+- `winserver1`: Windows Server 2025 VM (Evaluation) with OpenSSH Server, NAT port forward `127.0.0.1:2223`, `production`, change mode off, limited account `trabread`.
+- `winserver1-admin`: the same VM, Administrator, tag `lab`, change mode on. Backups land in `C:\ProgramData\Trabasist\backups`.
+- MikroTik: CHR 7.24.7 OVA imported into VirtualBox as `vm`, not configured (no NAT forward, no Trabasist user, no `devices.json` entry). The LTE router (model and RouterOS version not yet known) is not available. Cisco: platform not yet chosen.
+- Ubuntu machine or VM: for the other-distro checks, when available.
+- Credentials are referred to by name in `devices.json` (`KALI`, `WINSERVER1`, `WINSERVER1ADMIN`) and live in `.env`. No secrets in plans, commands, case records, logs or the repository. The approval passphrase is not recorded anywhere in the project.
+
+---
+
+## 10. How we work
+
+- One phase per chat inside the project. Update `HANDOFF.md` and this file at the end of each phase (they are identical copies).
+- Changes to existing files go in as patch scripts written to a file under `$HOME` and run with `python`. Each script finds every marker exactly once in every file BEFORE writing anything, and refuses to write otherwise. Prefer single-line markers: files can have mixed line endings, and a multi-line marker once missed for that reason (the scripts convert `\n` to `\r\n` when a file is CRLF, which does not help a file with both). Do not nest triple quotes inside a patch script. New files are written with a `Test-Path` guard so nothing is overwritten. Helper scripts that already exist under `$HOME` (for example `show_audit.py`, `audit_rows.py`) are skipped by that guard, so use a new file name for a new script.
+- Confirm the exact key names and function signatures in the real code before patching it. Send source files as attachments (copy them to a `$HOME\send` folder and drag them in); do not attach `.env` or `devices.json`. Clear the send folder first, since old copies there are stale.
+- Run the affected tests, and the full list at the end of a step. Read the output BEFORE committing: do not put the commit in the same paste as the test run. Commit only on a clean run, and add files by name so stray files (`devices.json.bak*`) stay out.
+- Test fakes: devices in older tests are `SimpleNamespace` objects without `address`, `port` or `mgmt_interface` (hence `getattr` at the `classify` call sites). A fake `classify` must take extra arguments. Tests that run real changes through `execute_device_command` or `run_plan_step` must stub the backup gate.
+- Restart Claude Desktop after any change to `server.py` or the tools, because the server loads its code at start. This also starts a new backup session.
+- The audit table is `audit_log` (columns `id, created_at, tool, device, command, result_summary, tier, decision, rule, tag, change_mode`). Check claims about what happened against it before changing code.
+- PowerShell notes: `python -c "..."` with double quotes inside breaks, so write a script file instead. In `Select-String`, use single-quoted patterns. Typing the path of a `.py` file runs it with the default program; use `explorer /select,` or `Copy-Item` instead. Typing a folder path on its own does not change directory; use `Set-Location`. Relative paths in `[IO.File]` calls resolve against the wrong folder, so use Python for file edits. `add_device.py` starts with a BOM, so tests that parse source files must read with `utf-8-sig`. Git's LF to CRLF warnings are harmless. `<NUMBER>` in a command is a placeholder; PowerShell rejects the angle brackets.
+- Developer diagnostic scripts under `$HOME` that call `ssh_conn.run_exec` directly bypass the gates by design. Keep them read-only and for the owner's own PC only.
+- Test counts in new test files are reported by the files themselves; do not rely on a predicted number.
+- The phase checks in scope section 8 are the definition of done.
