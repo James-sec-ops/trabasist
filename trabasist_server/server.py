@@ -67,7 +67,7 @@ INSTRUCTIONS = (
     "To store a device configuration, ask the person to copy the file into the imports "
     "folder of the Trabasist project, then call import_config with the file name. "
     "Never ask the person to paste a configuration into the chat. "
-    "Never put passwords or keys in any field."
+    "Never put passwords or keys in any field. A command or plan step that sets a secret (password=, secret=, private-key=, preshared-key= and similar) is refused and files no approval: tell the person to set the secret on the device themselves, then carry on without it."
 )
 
 mcp = MCPServer("trabasist", instructions=INSTRUCTIONS, version="1.0.1")

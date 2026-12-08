@@ -9,6 +9,7 @@ import re
 from trabasist_server.redact import redact
 from trabasist_server.tools.audit import write_audit
 from trabasist_server.tools.classifier import classify, classify_named
+from trabasist_server.tools import secret_guard
 from trabasist_server.tools.command_allowlist import CommandRefused
 from trabasist_server.tools.diag_common import check_case_open, record_diagnostic
 from trabasist_server.tools.inventory import get_credentials, load_inventory_report, InventoryError
@@ -106,6 +107,13 @@ def check_device_command(device, command) -> dict:
         dev = _find_device(device)
     except InventoryError as exc:
         return _problem("refused", device, tried, str(exc), tried, tool=CHECK_TOOL)
+
+    # Secret guard: refuse before classifying or filing an approval request.
+    found_secret = secret_guard.find_secret(dev.platform, command)
+    if found_secret is not None:
+        shown = "[withheld by secret guard: " + found_secret.name + "]"
+        return _problem("refused", dev.name, shown, found_secret.reason, shown,
+                        tool=CHECK_TOOL, **_meta(dev))
 
     cls = classify(dev.platform, command, getattr(dev, "address", None), getattr(dev, "mgmt_interface", None))
     decision = decide(cls, dev.tag, dev.change_mode)
