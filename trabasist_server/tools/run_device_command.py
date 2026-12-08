@@ -111,7 +111,7 @@ def check_device_command(device, command) -> dict:
     # Secret guard: refuse before classifying or filing an approval request.
     found_secret = secret_guard.find_secret(dev.platform, command)
     if found_secret is not None:
-        shown = "[withheld by secret guard: " + found_secret.name + "]"
+        shown = found_secret.shown
         return _problem("refused", dev.name, shown, found_secret.reason, shown,
                         tool=CHECK_TOOL, **_meta(dev))
 

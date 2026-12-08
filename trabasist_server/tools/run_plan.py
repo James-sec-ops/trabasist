@@ -127,8 +127,8 @@ def _run_claimed(dev, begin, case_id):
     # Secret guard at run time: never send a step that sets a secret.
     found_secret = secret_guard.find_secret(dev.platform, command)
     if found_secret is not None:
-        shown = "[withheld by secret guard: " + found_secret.name + "]"
-        why = "the step sets a secret (" + found_secret.name + "); it was not sent"
+        shown = found_secret.shown
+        why = "the step sets a credential (" + found_secret.code + "); it was not sent"
         fin = plans.finish_step(plan_id, begin["index"], False, why)
         audit_id = write_audit(
             TOOL, dev.name, shown,

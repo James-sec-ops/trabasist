@@ -94,7 +94,7 @@ def execute_device_command(device, command, approval_request_id=None, sudo=False
     # filed for approval or stored. The refusal shows the property name, never the value.
     found_secret = secret_guard.find_secret(dev.platform, command)
     if found_secret is not None:
-        shown = "[withheld by secret guard: " + found_secret.name + "]"
+        shown = found_secret.shown
         return rd._problem("refused", dev.name, shown, found_secret.reason, shown,
                            tool=TOOL, **rd._meta(dev))
 

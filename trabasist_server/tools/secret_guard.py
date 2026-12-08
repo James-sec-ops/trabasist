@@ -20,6 +20,8 @@ RULE = "secret-guard"
 class Finding(NamedTuple):
     name: str
     reason: str
+    shown: str
+    code: str
 
 
 _NAMES = (r"password|passwd|passphrase|secret|private-key|pre-?shared-key|psk|"
@@ -45,13 +47,20 @@ _LINUX_ANY_RE = re.compile(
 _LINUX_USER_P_RE = re.compile(
     r"(?:sudo\s+(?:-\S+\s+)*)?(?:useradd|usermod|adduser)\s(?:.*\s)?(?:-p|--password)(?:\s|=|$)")
 
-_MESSAGE = ("this command sets a secret (%s). Secrets are never sent through Claude or "
+_MESSAGE = ("this command sets a credential (%s). Credentials are never sent through Claude or "
             "Trabasist: set it on the device yourself (console, Winbox or your own SSH "
             "session), then carry on. No approval request was filed.")
 
 
+def _safe_code(name):
+    """A label with no space, = or : in it, so redact() never garbles it in the audit log."""
+    code = re.sub(r"[^A-Za-z0-9]+", "-", name).strip("-").lower()
+    return code or "unnamed"
+
+
 def _finding(name):
-    return Finding(name, _MESSAGE % name)
+    code = _safe_code(name)
+    return Finding(name, _MESSAGE % code, "[withheld by secret-guard rule: %s]" % code, code)
 
 
 def find_secret(platform, command):

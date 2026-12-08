@@ -47,7 +47,7 @@ for cmd in ("/user add name=a password=abc123 group=full",
     check("no value in the audit: " + cmd, "abc123" not in str(audited))
     check("audited as the check tool: " + cmd,
           len(audited) == 1 and audited[0][0] == "check_device_command")
-    check("audit command is withheld: " + cmd, "withheld by secret guard" in audited[0][2])
+    check("audit command is withheld: " + cmd, "withheld by secret-guard rule" in audited[0][2])
 
 audited.clear()
 res = rd.check_device_command("r1", "/ip address print")

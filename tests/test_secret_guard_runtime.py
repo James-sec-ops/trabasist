@@ -58,7 +58,7 @@ for cmd in ("/user add name=a password=abc123 group=full",
     check("no value in the result: " + cmd, "abc123" not in str(res))
     check("no value in the audit: " + cmd, "abc123" not in str(audited))
     check("no value in the stored result: " + cmd, "abc123" not in str(finished))
-    check("command shown as withheld: " + cmd, "withheld by secret guard" in res["command"])
+    check("command shown as withheld: " + cmd, "withheld by secret-guard rule" in res["command"])
     check("plan result recorded as failed once: " + cmd,
           len(finished) == 1 and finished[0][:3] == (5, 1, False))
     check("one audit row: " + cmd, len(audited) == 1 and audited[0][0] == "run_plan_step")
