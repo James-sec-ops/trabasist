@@ -13,6 +13,7 @@ from trabasist_server.tools import backup
 from trabasist_server.tools import ssh_conn
 from trabasist_server.tools.audit import write_audit
 from trabasist_server.tools.classifier import classify
+from trabasist_server.tools import secret_guard
 from trabasist_server.tools.diag_common import check_case_open, record_diagnostic
 from trabasist_server.tools.inventory import get_credentials, InventoryError
 from trabasist_server.tools.policy import REFUSED, decide
@@ -123,6 +124,19 @@ def _run_claimed(dev, begin, case_id):
     plan_id, step = begin["plan_id"], begin["step"]
     command, sudo = step["command"], step["sudo"]
     n, total = begin["index"] + 1, begin["total"]
+    # Secret guard at run time: never send a step that sets a secret.
+    found_secret = secret_guard.find_secret(dev.platform, command)
+    if found_secret is not None:
+        shown = "[withheld by secret guard: " + found_secret.name + "]"
+        why = "the step sets a secret (" + found_secret.name + "); it was not sent"
+        fin = plans.finish_step(plan_id, begin["index"], False, why)
+        audit_id = write_audit(
+            TOOL, dev.name, shown,
+            "FAILED: plan %d step %d/%d: %s" % (plan_id, n, total, why), **rd._meta(dev))
+        safe = dict(begin)
+        safe["step"] = dict(step, command=shown)
+        return _reply(dev, safe, None, False, why, "", fin, audit_id, None, False)
+
     cls = classify(dev.platform, command, getattr(dev, "address", None), getattr(dev, "mgmt_interface", None))
     decision = decide(cls, dev.tag, dev.change_mode)
     meta = rd._meta(dev, cls, decision)
