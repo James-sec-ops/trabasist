@@ -4,8 +4,8 @@ import re
 _PATTERNS = [
     (re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----", re.S),
      "[REDACTED PRIVATE KEY]"),
-    (re.compile(r"(?i)\b(password|passwd|pwd|secret|token|api[_-]?key|apikey|community)"
-                r"(\s*[=:]\s*|\s+)(?:[0-9]\s+)?(\S+)"),
+    (re.compile(r"(?i)\b(password|passwd|passphrase|pwd|secret|token|api[_-]?key|apikey|community|private-key|pre-?shared-key|psk|md5-key|auth(?:entication)?-key)"
+                r"(\s*[=:]\s*|\s+)(?:[0-9]\s+)?(\x22[^\x22]*\x22|\x27[^\x27]*\x27|\S+)"),
      r"\1\2[REDACTED]"),
 ]
 

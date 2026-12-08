@@ -14,6 +14,7 @@ from trabasist_server.tools import backup
 from trabasist_server.tools import ssh_conn
 from trabasist_server.tools.audit import write_audit
 from trabasist_server.tools.classifier import classify
+from trabasist_server.tools import secret_guard
 from trabasist_server.tools.diag_common import check_case_open, record_diagnostic
 from trabasist_server.tools.inventory import get_credentials, InventoryError
 from trabasist_server.tools.policy import ALLOW, NEEDS_APPROVAL, decide
@@ -88,6 +89,14 @@ def execute_device_command(device, command, approval_request_id=None, sudo=False
         return rd._problem("refused", dev.name, command,
                            "sudo does not apply to MikroTik devices",
                            command, tool=TOOL, **rd._meta(dev))
+
+    # Secret guard: a command that sets a secret is refused before anything is classified,
+    # filed for approval or stored. The refusal shows the property name, never the value.
+    found_secret = secret_guard.find_secret(dev.platform, command)
+    if found_secret is not None:
+        shown = "[withheld by secret guard: " + found_secret.name + "]"
+        return rd._problem("refused", dev.name, shown, found_secret.reason, shown,
+                           tool=TOOL, **rd._meta(dev))
 
     cls = classify(dev.platform, command, getattr(dev, "address", None), getattr(dev, "mgmt_interface", None))
     decision = decide(cls, dev.tag, dev.change_mode)
