@@ -18,6 +18,7 @@ from trabasist_server.redact import redact
 from trabasist_server.tools import ssh_conn
 from trabasist_server.tools.audit import write_audit
 from trabasist_server.tools.classifier import classify
+from trabasist_server.tools import secret_guard
 from trabasist_server.tools.policy import REFUSED, decide
 
 PLAN_TTL_SECONDS = 1800
@@ -72,6 +73,9 @@ def _normalize(dev, steps):
         if len(command) > MAX_COMMAND_CHARS or any(ch in command for ch in "\r\n\x00"):
             return None, _refuse(
                 "command must be one line of at most %d characters" % MAX_COMMAND_CHARS, n)
+        found_secret = secret_guard.find_secret(dev.platform, command)
+        if found_secret is not None:
+            return None, _refuse(found_secret.reason, n)
         if not isinstance(sudo, bool):
             return None, _refuse("sudo must be true or false", n)
         if sudo and dev.platform != "linux":
