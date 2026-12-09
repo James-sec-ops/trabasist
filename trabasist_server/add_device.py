@@ -21,6 +21,7 @@ from trabasist_server.tools.inventory import (
     Credentials, Device, InventoryError, _parse_device, _valid_address,
     env_path, inventory_path, load_inventory)
 from trabasist_server.tools.ssh_conn import DeviceConnectionError, known_hosts_path, run_command
+from trabasist_server.tools.device_manage import parse_mgmt_interface, update_device_entry
 
 
 def _existing_devices():
@@ -142,6 +143,9 @@ def _flow(ask, ask_secret, out):
     platform = _ask_valid(ask, f"Platform ({', '.join(PLATFORMS)}) [{default}]: ",
                           _platform_converter(default), out)
     port = _ask_valid(ask, "SSH port [22]: ", _port, out)
+    mgmt = ""
+    if platform == "mikrotik":
+        mgmt = _ask_valid(ask, "Management port that carries this session (Enter to skip): ", parse_mgmt_interface, out)
     username = _ask_valid(ask, "Username (a read-only account): ", _username, out)
     password = _ask_password(ask_secret, out)
     label = _precheck(name, address, platform, port)
@@ -152,6 +156,8 @@ def _flow(ask, ask_secret, out):
         trust_host_key(known_hosts_path(), address, port, key)
         out("Host key saved.")
     add_device_entry(inventory_path(), name, address, platform, port)
+    if mgmt:
+        update_device_entry(inventory_path(), name, {"mgmt_interface": mgmt})
     add_credentials(env_path(), label, username, password)
     out(f"Saved device {name}. Its login is stored in .env under {label}_USERNAME and {label}_PASSWORD.")
 
