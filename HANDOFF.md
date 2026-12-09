@@ -1,6 +1,6 @@
 # Trabasist V2: Project Handoff
 
-Project owner: James Nganga | Written: 7 December 2026 | Covers: Phases 0 to 4 complete; Phase 5 built through pack 1 and the end-to-end plan test, with all MikroTik live testing deferred to the end of the project; Phase 6 onward not started
+Project owner: James Nganga | Written: 8 December 2026 | Covers: Phases 0 to 4 complete; Phase 5 built through pack 1, the end-to-end plan test and the secret guard (5.2), with all MikroTik live testing deferred to the end of the project; Phase 6 onward not started
 Repository: `github.com/James-sec-ops/trabasist`, branch `v2` (release target 2.0.0), folder `C:\Users\xtranet\trabasist`
 Companion files: `Trabasist_V2_Scope.md` (scope v0.2, approved) and the repository's own `HANDOFF.md` (an identical copy of this file)
 
@@ -17,7 +17,7 @@ Use this file to start any new chat in the project. Read the scope for what V2 i
 | 2 | Approval outside the chat, one-time approvals, audit log | Done (21 Nov 2026) |
 | 3 | Linux execution with sudo, Kali first, then Ubuntu and other distros | Done on Kali (23 Nov). Open: Ubuntu or other distro check |
 | 4 | Windows Server with admin rights, plus plan approval | Done and live-checked (27 Nov) |
-| 5 | MikroTik: read, backup, configure, end-to-end plan | Built and tested against fakes only. Steps 1 to 4, the end-to-end test and pack 1 are committed and pushed (`13d24d5`). Live testing on RouterOS deferred to the end. Pack 2 (tunnels, secret guard) not built |
+| 5 | MikroTik: read, backup, configure, end-to-end plan | Built and tested against fakes only. Steps 1 to 4, pack 1, the end-to-end test and the secret guard (5.2) are committed and pushed. Live testing on RouterOS deferred to the end. Pack 2 (tunnels) not built |
 | 6 | Cisco | Not started |
 | 7 | Setup and quality: edit/remove devices, SSH keys, installed approve command, test runner | Not started |
 | 8 | Security pass, README, release 2.0.0 | Not started |
@@ -39,6 +39,7 @@ Decision (7 Dec): MikroTik live testing waits until the end. The laptop has no u
 - Windows command text must reach PowerShell exactly as approved. The SSH shell is `cmd.exe`, so free-form Windows text may not contain a double quote or a percent sign and may not end in a backslash; use single quotes (`ssh_conn.windows_text_ok`). MikroTik text is sent as given, one exec channel, no wrapper.
 - Pre-change backup (new in Phase 5): before the first Tier 2 or Tier 3 change on a device in a server session, Trabasist saves a backup on the device. A failed backup blocks the change and uses no approval. See section 5.
 - Management guard (new in Phase 5): the classifier gets the device's address and `mgmt_interface`, see section 4.
+- Secret guard (new, 8 Dec): a command or plan step that sets a secret is refused outright on every platform, before it is classified, filed for approval or stored. It is not Tier 3: an approval cannot fix it, because the secret would already have passed through the chat. The owner sets the secret on the device. See section 5.
 
 ---
 
@@ -129,6 +130,32 @@ Kali: Tier 2 `systemctl restart cron` ran after backup steps 1 to 4 (audit 179 t
 
 `test_mikrotik_plumbing` 40, `test_mikrotik_tier1` 188, `test_mikrotik_tier2` 113, `test_mikrotik_pack1` 56, `test_mikrotik_e2e` 19 (runs `examples/mikrotik_internet_plan.json` through the real plan code against a fake RouterOS, including a failing read-back and a revision), `test_backup` 62.
 
+### Secret guard (5.2, 8 Dec 2026)
+
+Commits on `v2`:
+
+| Commit | Work |
+|---|---|
+| `fb41359` | patch 1: refuse secret-setting commands in execute_device_command, stronger redaction |
+| `5c0a321` | patch 2: refuse plans with secret-setting steps |
+| `86bc195` | patch 3: refuse secrets in check_device_command, tell Claude in the instructions |
+| `bdb573e` | patch 4: stop secret-setting plan steps at run time |
+| `ec87ccf` | patch 5: audit-safe wording |
+
+Files: new `trabasist_server/tools/secret_guard.py`. Changed: `redact.py` (more secret names, quoted values now masked whole), `tools/execute_command.py`, `tools/run_device_command.py` (`check_device_command`), `plans.py` (`_normalize`, so `propose_plan`, `revise_plan` and resumes are covered), `tools/run_plan.py` (run time) and `server.py` (one sentence in `INSTRUCTIONS`).
+
+How it works:
+- `secret_guard.find_secret(platform, command)` returns a `Finding(name, reason, shown, code)` or `None`. It never raises and never returns the value.
+- It catches, on every platform: `name=value` where the name is password, passwd, passphrase, secret, private-key, preshared-key, psk, md5-key, auth-key, authentication-key or community (with any prefix, such as `ipsec-secret=` or `wpa2-pre-shared-key=`). On Windows also `-Password`, `-AsPlainText`, `-SecureString`, `ConvertTo-SecureString` and `net user <name> <password>`. On Linux also `passwd`, `chpasswd`, `htpasswd`, `smbpasswd` and `useradd`/`usermod -p`.
+- Four entry points: `execute_device_command`, `check_device_command`, plan filing (any bad step refuses the whole plan and files nothing) and `run_plan_step` (a plan filed before the guard existed: the step is not sent, the plan pauses).
+- The refusal files no approval request. The message tells the person to set the secret on the device (console, Winbox or their own SSH session) and carry on.
+- The audit log and the results show `[withheld by secret-guard rule: <label>]`, never the command.
+- Wording rule for anything written to the audit log: `redact()` masks the word after secret, password, token and similar names when a space, `=` or `:` follows. Guard text uses labels with none of those (`password`, `ipsec-secret`) so the log stays readable. Patch 5 fixed the first version, which was garbled ("secret [REDACTED]").
+
+Tests (all pass): `test_secret_guard` 93, `test_secret_guard_plans` 40, `test_secret_guard_check` 21, `test_secret_guard_runtime` 17, `test_secret_guard_audit` 136.
+
+Live check on `kali-lab` (8 Dec, Claude Desktop): `chpasswd` was refused with no approval request (audit 195), and `systemctl restart cron` was classified Tier 2 and allowed (audit 196). The plan refusal was not tried live, because Claude declined to call the tool; it is covered by `test_secret_guard_plans` and `test_secret_guard_runtime`.
+
 ### Blank-to-internet reality
 
 A factory-reset router with no configuration has no IP and no SSH. "Blank" means reset with no defaults, then a console or Winbox bootstrap: a management address on the LAN port, SSH enabled, and a full-rights user for Trabasist (password in `.env`, typed on the console, never through Claude). The example plan then does the rest. The README must say this.
@@ -137,18 +164,19 @@ A factory-reset router with no configuration has no IP and no SSH. "Blank" means
 
 ## 6. Open items and what comes next
 
-- **Order (7 Dec):** build what can be verified now before more router features. Proposed: (1) secret guard, platform-wide; (2) Phase 7 items; (3) pack 2 and Cisco; (4) MikroTik live testing at the end.
-- **Secret guard (not built):** commands that set secret properties (`password=`, `secret=`, `private-key=`, `preshared-key=`, `ipsec-secret=`, `tcp-md5-key=`, `passphrase=` and similar) are refused in plans and single commands with a message to set them on the router yourself; those property names are masked in outputs and the audit log. Needs `redact.py` and `tools/audit.py` (not yet seen in this project's chats).
+- **Order (8 Dec):** the secret guard is done. Next: (1) Phase 7 items; (2) pack 2 and Cisco; (3) MikroTik live testing at the end.
+- **Secret guard: built (5.2).** Not covered: Cisco words (`enable secret`, `snmp-server community`, `key-string`), which come with Phase 6; any secret shape not listed in section 5 (it is still Tier 3 and the owner sees it at approval).
 - **Pack 2 (not built):** WireGuard (interface Tier 2, router generates its own private key; peer add Tier 3; a narrow read of public keys only), hub-and-spoke example plans (one plan per router, since a plan is for one device), GRE, IPIP, EoIP and certificate-based IPsec as Tier 3 (they grant access). IPsec pre-shared keys: typed on the router by the owner. Packs 3 and 4 (dynamic routing without passwords, queues, DHCP relay, address lists) after that. Principle for Tier 2: add-only and grants no new access; anything that grants access stays Tier 3.
 - **Phase 6 Cisco (not started):** same philosophy: a generic `show <known topic>` rule across IOS, IOS-XE and NX-OS variants, `show running-config` approval-only, backup as `copy running-config` to flash, nothing built for one platform only.
-- **Phase 7:** `add_device.py` support for `mgmt_interface`, edit and remove devices, SSH keys, credential rotation, a proper test runner (no `PYTHONPATH` workaround; some old tests print FAIL and exit 0), installed `trabasist-approve` with `--watch`, stale `known_hosts` tidy, a `list_devices` tool.
+- **Phase 7:** `add_device.py` support for `mgmt_interface`, edit and remove devices, SSH keys, credential rotation, a proper test runner (no `PYTHONPATH` workaround; some old tests print FAIL and exit 0), installed `trabasist-approve` with `--watch`, stale `known_hosts` tidy, a `list_devices` tool. Planned order (8 Dec): the test runner first (one command, per-file counts, FAIL lines and real exit codes), then edit and remove devices with `mgmt_interface` in `add_device.py`, then the installed approve command with `--watch`, then SSH keys and credential rotation, then the small items.
+- **Intermittent test:** `test_check_port` sometimes prints `FAIL  unreachable address is not open` and still exits 0; it depends on the network and passed on a later run. Several old tests print FAIL and exit 0, which the Phase 7 test runner fixes.
 - **Unverified on real RouterOS (test at the end):** whether the exec channel and our strict host-key checks negotiate with RouterOS (especially v6); real output formats; whether `print` needs `without-paging` over exec; the menu paths and the version pairs; the error text of a missing menu; the `/export`, `/system backup save` and `/file print` backup steps; the `/ping` output; `hide-sensitive`. Planned test targets: a CHR in VirtualBox (RouterOS 7.24.7 OVA already downloaded, VM `vm`, not configured) and the LTE router (believed RouterOS 6) once available.
 - **Ubuntu or another distro:** a second-distro check when a machine or VM is available. The classifier has apt, dnf and yum install patterns and systemctl and ip rules; pacman, zypper, ufw, firewalld, iptables, nft and nmcli have no rules yet (Tier 3).
 - **Small known items:** a denied or expired plan keeps the status `new`; the approval screen has not been reviewed for a plan with many steps; it has not been checked whether `approve.py` re-classifies steps itself (if so, MikroTik address and route steps may show Tier 3 there, the safe direction).
 
 ---
 
-## 7. Test baseline (6 Dec 2026, all passing)
+## 7. Test baseline (8 Dec 2026, all passing)
 
 Activate the venv first (`.\.venv\Scripts\Activate.ps1`; without it every import of `nacl`, `paramiko`, `dotenv` or `mcp` fails) and set the path (`$env:PYTHONPATH = (Get-Location).Path`). Run from the project folder. Use `-CaseSensitive`, and include `Error` so a crash cannot hide:
 
@@ -185,6 +213,11 @@ Activate the venv first (`.\.venv\Scripts\Activate.ps1`; without it every import
 | `test_mikrotik_tier2` | 113 |
 | `test_mikrotik_pack1` | 56 |
 | `test_mikrotik_e2e` | 19 |
+| `test_secret_guard` | 93 |
+| `test_secret_guard_plans` | 40 |
+| `test_secret_guard_check` | 21 |
+| `test_secret_guard_runtime` | 17 |
+| `test_secret_guard_audit` | 136 |
 | `test_windows_live` | 14 passed, 3 skipped (needs the Windows VM and the admin account) |
 
 Others (all passing): `test_allowlist` 39, `test_allowlist_batch1` 104, `test_allowlist_batch2` 39, `test_allowlist_windows` 58, `test_device_setup` 31, `test_hostkey_setup` 26 (needs the Kali VM), `test_import_config` 63, `test_lookup_error_code` 25, `test_report` 36. Several older files print no count line (`check_port`, `close_case`, `diag_common`, `env_read`, `find_steps`, `import_config`, `log_step`, `lookup_error_code`, `open_case`, `ping_host`, `report`, `traceroute_host`, `wrong_hostkey`); check them by exit code. `test_ssh_conn`, `test_run_device_command`, `test_hostkey_setup` and `test_wrong_hostkey` need the Kali VM running; `test_dns_lookup` needs internet.
@@ -205,6 +238,8 @@ Others (all passing): `test_allowlist` 39, `test_allowlist_batch1` 104, `test_al
 - The management guard cannot prove that a default route does not carry the session, and cannot compare against a hostname or loopback device address.
 - Backups are never deleted by Trabasist and accumulate on the device. The Windows backup is a configuration snapshot, not a system image.
 - A plan covers one device and at most 25 steps; a multi-site build is several plans.
+- The secret guard refuses only the secret shapes it knows. Anything else is still Tier 3 and the owner sees the exact text at approval. Audit text depends on `redact()`, which is pattern-based.
+- The guard runs when a plan is filed and again when each step runs, so a plan filed before the guard existed cannot send a secret.
 
 ---
 
@@ -232,3 +267,6 @@ Others (all passing): `test_allowlist` 39, `test_allowlist_batch1` 104, `test_al
 - Developer diagnostic scripts under `$HOME` that call `ssh_conn.run_exec` directly bypass the gates by design. Keep them read-only and for the owner's own PC only.
 - Test counts in new test files are reported by the files themselves; do not rely on a predicted number.
 - The phase checks in scope section 8 are the definition of done.
+- File delivery in this setup (8 Dec): files from the chat did not download. New files are written from PowerShell with a single-quoted here-string (`@'` ... `'@ | Set-Content -Encoding ascii`) and a `Test-Path` guard; files for Claude are copied with `Set-Clipboard` and pasted into the chat. Patch scripts stay in `$HOME`. Restart Claude Desktop from the tray (Quit, then open) after any change to the server or the tools.
+- Guard and audit wording must avoid the words secret, password and token followed by a space, `=` or `:`, or `redact()` garbles them.
+- Remove the old 27 Nov `handoff .md` from the project files: this file replaces it.
