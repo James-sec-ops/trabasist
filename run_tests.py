@@ -36,14 +36,15 @@ def run_one(path, timeout):
         code = None
         timed_out = True
     secs = time.time() - start
-    fails = [ln.strip() for ln in out.splitlines() if FAIL_RE.search(ln)]
+    fails = [ln.strip() for ln in out.splitlines()
+             if FAIL_RE.search(ln) or re.search(r":\s*False\s*$", ln)]
     counts = [a or b for a, b in COUNT_RE.findall(out)]
     failcounts = [int(x) for x in FAILCOUNT_RE.findall(out)]
     if any(failcounts):
         fails.append("a count line reports failed tests")
     passed = sum(int(c) for c in counts) if counts else None
     if passed is None:
-        n = len([ln for ln in out.splitlines() if re.match(r'\s*PASS\b', ln)])
+        n = len([ln for ln in out.splitlines() if re.match(r'\s*PASS\b|.*:\s*PASS\b|.*:\s*True\s*$', ln)])
         passed = n if n else None
     if timed_out:
         status = "TIMEOUT"
