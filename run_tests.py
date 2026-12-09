@@ -11,7 +11,8 @@ ROOT = Path(__file__).resolve().parent
 TESTS = ROOT / "tests"
 SKIP_DEFAULT = {"test_windows_live.py", "test_add_device.py", "test_dns_lookup.py"}
 FAIL_RE = re.compile(r"\bFAIL\b")
-COUNT_RE = re.compile(r"(\d+) passed")
+COUNT_RE = re.compile(r"(\d+) passed|passed (\d+)")
+FAILCOUNT_RE = re.compile(r"failed (\d+)")
 TRACE_RE = re.compile(r"^Traceback \(most recent call last\)", re.M)
 
 
@@ -36,7 +37,10 @@ def run_one(path, timeout):
         timed_out = True
     secs = time.time() - start
     fails = [ln.strip() for ln in out.splitlines() if FAIL_RE.search(ln)]
-    counts = COUNT_RE.findall(out)
+    counts = [a or b for a, b in COUNT_RE.findall(out)]
+    failcounts = [int(x) for x in FAILCOUNT_RE.findall(out)]
+    if any(failcounts):
+        fails.append("a count line reports failed tests")
     passed = sum(int(c) for c in counts) if counts else None
     if timed_out:
         status = "TIMEOUT"
