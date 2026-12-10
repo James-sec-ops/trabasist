@@ -78,6 +78,8 @@ def create_request(device, tier, command, *, conn=None, now=None, ttl_seconds=No
         except Exception:
             pass
     note = ("Waiting for the owner. Approval request %d is valid until %s UTC. The owner approves "
-            "in a separate terminal with: python approve.py %d. Claude cannot approve it."
+            "in a separate terminal with: python approve.py %d (or run trabasist-approve.cmd --watch "
+            "from the project folder to review requests as they arrive). Claude cannot approve it. "
+            "Tell Claude as soon as you have approved: the request expires at the time shown."
             % (request_id, expires_at, request_id))
     return _result(request_id, expires_at, note)

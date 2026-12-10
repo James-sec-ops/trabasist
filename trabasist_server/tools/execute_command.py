@@ -132,6 +132,7 @@ def execute_device_command(device, command, approval_request_id=None, sudo=False
             return _fail("refused", dev, command,
                          f"approval not valid ({verdict.code})", meta, cls)
         approval_used = True
+        meta = dict(meta, decision="approved")
     elif decision.action != ALLOW:
         return _fail("refused", dev, command, decision.reason, meta, cls)
 
