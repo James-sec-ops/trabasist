@@ -5,12 +5,14 @@ Run this yourself in a terminal. It is not part of the MCP server and Claude can
   python approve.py --list             show pending requests
   python approve.py ID                 review and approve request ID
   python approve.py --deny ID          reject request ID
+  python approve.py --watch            wait for requests and review them as they arrive
 The passphrase is only ever typed at a hidden prompt, never given as an argument.
 """
 import argparse
 import getpass
 import json
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -291,7 +293,80 @@ def cmd_set_passphrase(ask, out, n):
     return 0
 
 
-def main(argv=None, ask=None, out=print, now=None, scrypt_n=None):
+def _pending_requests(now):
+    conn = _connect()
+    try:
+        conn.execute("UPDATE approval_requests SET status = 'expired' "
+                     "WHERE status = 'pending' AND expires_at <= ?", (fmt_time(now),))
+        conn.commit()
+        return conn.execute("SELECT * FROM approval_requests WHERE status = 'pending' "
+                            "ORDER BY id").fetchall()
+    finally:
+        conn.close()
+
+
+def _request_status(request_id):
+    conn = _connect()
+    try:
+        row = conn.execute("SELECT status FROM approval_requests WHERE id = ?", (request_id,)).fetchone()
+    finally:
+        conn.close()
+    return None if row is None else row["status"]
+
+
+def _watch_one(req, ask, choose, out, now_fn):
+    request_id = req["id"]
+    if _request_status(request_id) != "pending" or req["expires_at"] <= fmt_time(now_fn()):
+        out("Request %d is no longer pending, skipped." % request_id)
+        return
+    _describe(req, now_fn(), out)
+    while True:
+        answer = choose("[a]pprove, [d]eny or [s]kip? ").strip().lower()
+        if answer in ("", "s", "skip"):
+            out("Skipped. Request %d stays pending until it expires." % request_id)
+            return
+        if answer in ("d", "deny"):
+            cmd_deny(request_id, out)
+            return
+        if answer not in ("a", "approve"):
+            out("Type a, d or s.")
+            continue
+        passphrase = ask("Passphrase to approve (empty to go back): ")
+        if not passphrase:
+            continue
+        out("Checking passphrase...")
+        try:
+            signer.sign_request(request_id, passphrase, now=now_fn())
+        except signer.ApprovalError as exc:
+            out("Not approved: %s" % exc)
+            if _request_status(request_id) != "pending":
+                return
+            continue
+        out("Approved request %d. It can be used once, within its time limit." % request_id)
+        return
+
+
+def cmd_watch(ask, choose, out, now_fn, sleep, max_polls=None):
+    out("Watching for approval requests. Press Ctrl+C to stop.")
+    out("Each request is shown in full. The passphrase is asked only after you choose approve.")
+    shown = set()
+    polls = 0
+    try:
+        while max_polls is None or polls < max_polls:
+            polls += 1
+            for req in _pending_requests(now_fn()):
+                if req["id"] in shown:
+                    continue
+                shown.add(req["id"])
+                _watch_one(req, ask, choose, out, now_fn)
+            if max_polls is None or polls < max_polls:
+                sleep(2)
+    except KeyboardInterrupt:
+        out("")
+        out("Stopped watching.")
+    return 0
+
+def main(argv=None, ask=None, out=print, now=None, scrypt_n=None, choose=None, sleep=None, max_polls=None):
     ask = ask or getpass.getpass
     n = scrypt_n or signer.SCRYPT_N
     parser = argparse.ArgumentParser(prog="approve.py", description="Trabasist owner approval command.")
@@ -299,13 +374,18 @@ def main(argv=None, ask=None, out=print, now=None, scrypt_n=None):
     parser.add_argument("--list", action="store_true", help="show pending requests")
     parser.add_argument("--deny", type=int, metavar="ID", help="reject a request")
     parser.add_argument("--set-passphrase", action="store_true", help="set or change the passphrase")
+    parser.add_argument("--watch", action="store_true", help="wait for requests and review them as they arrive")
     args = parser.parse_args(argv)
-    chosen = [args.request_id is not None, args.list, args.deny is not None, args.set_passphrase]
+    chosen = [args.request_id is not None, args.list, args.deny is not None, args.set_passphrase, args.watch]
     if sum(chosen) != 1:
         out(parser.format_help())
         return 1
+    now_given = now is not None
     now = now or utcnow()
     try:
+        if args.watch:
+            now_fn = (lambda: now) if now_given else utcnow
+            return cmd_watch(ask, choose or input, out, now_fn, sleep or time.sleep, max_polls)
         if args.list:
             return cmd_list(out, now)
         if args.deny is not None:
