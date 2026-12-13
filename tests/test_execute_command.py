@@ -240,6 +240,12 @@ check("Windows change mode off refuses Tier 2, no request",
 r = run("ipconfig /all")
 check("Windows Tier 1 still runs with change mode off", r["status"] == "ok")
 
+# N. an approved run is labelled approved in the audit
+dec = [x[0] for x in c.execute(
+    "SELECT decision FROM audit_log WHERE tool = 'execute_device_command' "
+    "AND result_summary LIKE ?", ("RUNNING%approval request " + str(rid),))]
+check("approved run is labelled approved in the audit", dec == ["approved"])
+
 # L. audit trail
 rows = [x[0] for x in c.execute(
     "SELECT result_summary FROM audit_log WHERE tool = 'execute_device_command'")]

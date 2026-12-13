@@ -16,7 +16,7 @@ from trabasist_server.tools.classifier import classify
 from trabasist_server.tools import secret_guard
 from trabasist_server.tools.diag_common import check_case_open, record_diagnostic
 from trabasist_server.tools.inventory import get_credentials, InventoryError
-from trabasist_server.tools.policy import REFUSED, decide
+from trabasist_server.tools.policy import NEEDS_APPROVAL, REFUSED, decide
 
 TOOL = "run_plan_step"
 PROPOSE_TOOL = "propose_plan"
@@ -140,6 +140,8 @@ def _run_claimed(dev, begin, case_id):
     cls = classify(dev.platform, command, getattr(dev, "address", None), getattr(dev, "mgmt_interface", None))
     decision = decide(cls, dev.tag, dev.change_mode)
     meta = rd._meta(dev, cls, decision)
+    if decision.action == NEEDS_APPROVAL:
+        meta = dict(meta, decision="approved")
     if decision.action == REFUSED:
         return _stop(dev, begin, cls, "the policy now refuses this step: " + decision.reason, meta)
     if cls.tier > begin["tier"]:

@@ -150,6 +150,21 @@ check("an approved resume retries the failed step",
 r = step(rpid)
 check("the resume plan finishes", r["status"] == "ok" and pstatus(rpid) == "done")
 
+# ---- audit labels for approved steps ----
+r = propose([READ, {"command": "Restart-Computer"}])
+pidt, ridt = r["plan_id"], r["approval_request_id"]
+approve_it(ridt)
+step(pidt)
+r = step(pidt)
+dec = [x[0] for x in c.execute(
+    "SELECT decision FROM audit_log WHERE tool = 'run_plan_step' AND command = 'Restart-Computer' "
+    "AND result_summary LIKE 'RUNNING%'")]
+check("a Tier 3 plan step is labelled approved in the audit", r["status"] == "ok" and dec == ["approved"])
+lab = [x[0] for x in c.execute(
+    "SELECT decision FROM audit_log WHERE tool = 'run_plan_step' "
+    "AND command = 'Restart-Service -Name Spooler' AND result_summary LIKE 'RUNNING%'")]
+check("a Tier 2 step the policy allows keeps the allow label", bool(lab) and set(lab) == {"allow"})
+
 # ---- other ways a step can fail ----
 script["route print"] = "no table here"
 r = propose([CHG, {"command": "route print", "expect": "Active Routes"}])
