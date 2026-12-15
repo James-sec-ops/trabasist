@@ -26,7 +26,9 @@ from trabasist_server.tools.inventory import (
     load_inventory, load_inventory_report)
 from trabasist_server.tools.ssh_conn import DeviceConnectionError, known_hosts_path, run_command
 
-USAGE = "Usage: python -m trabasist_server.manage_device list | edit NAME | remove NAME"
+from trabasist_server import key_commands as kc
+
+USAGE = "Usage: python -m trabasist_server.manage_device list | edit NAME | remove NAME | keygen NAME | activate-key NAME | drop-password NAME"
 _MODES = {"on": True, "yes": True, "true": True, "off": False, "no": False, "false": False}
 
 
@@ -222,6 +224,12 @@ def run_manage(argv, ask=input, ask_secret=getpass.getpass, out=print):
             return _show_list(out)
         if len(argv) == 2 and argv[0] == "edit":
             return _edit(argv[1], ask, ask_secret, out)
+        if len(argv) == 2 and argv[0] == "keygen":
+            return kc.keygen(argv[1], out)
+        if len(argv) == 2 and argv[0] == "activate-key":
+            return kc.activate(argv[1], out)
+        if len(argv) == 2 and argv[0] == "drop-password":
+            return kc.drop_password(argv[1], ask, out)
         if len(argv) == 2 and argv[0] == "remove":
             return _remove(argv[1], ask, out)
         out(USAGE)

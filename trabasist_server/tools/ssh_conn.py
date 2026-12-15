@@ -36,6 +36,35 @@ def _is_host_key_problem(exc):
 
 
 _WIN_PREFIX = 'powershell.exe -NoProfile -NonInteractive -Command "'
+def _load_key(path, passphrase):
+    for cls in (paramiko.Ed25519Key, paramiko.RSAKey, paramiko.ECDSAKey):
+        try:
+            return cls.from_private_key_file(path, password=passphrase or None)
+        except paramiko.PasswordRequiredException:
+            raise DeviceConnectionError("the key file needs a passphrase")
+        except (paramiko.SSHException, ValueError, OSError):
+            continue
+    raise DeviceConnectionError("the key file could not be read as an ed25519, RSA or ECDSA key, or the passphrase is wrong")
+
+
+def _auth_args(creds):
+    """Login arguments for paramiko. A device with a key file uses the key only, never the password."""
+    key_file = getattr(creds, "key_file", "") or ""
+    if key_file:
+        pkey = _load_key(key_file, getattr(creds, "key_passphrase", ""))
+        return {"pkey": pkey, "look_for_keys": False, "allow_agent": False}
+    return {"password": creds.password, "look_for_keys": False, "allow_agent": False}
+
+
+def _netmiko_auth(creds):
+    key_file = getattr(creds, "key_file", "") or ""
+    if not key_file:
+        return {}
+    passphrase = getattr(creds, "key_passphrase", "") or ""
+    _load_key(key_file, passphrase)
+    return {"use_keys": True, "key_file": key_file, "passphrase": passphrase or None, "password": ""}
+
+
 _MAX_READ = MAX_OUTPUT * 4
 # A fresh powershell.exe over SSH takes about 20 s for some cmdlets on the lab VM.
 _WIN_MIN_TIMEOUT = 60
@@ -52,13 +81,15 @@ def _run_windows(device, creds, command_text, kh, timeout):
     client.set_missing_host_key_policy(paramiko.RejectPolicy())
     try:
         client.connect(device.address, port=device.port, username=creds.username,
-                       password=creds.password, look_for_keys=False, allow_agent=False,
+                       **_auth_args(creds),
                        timeout=10, auth_timeout=15, banner_timeout=15)
         stdin, stdout, stderr = client.exec_command(_WIN_PREFIX + command_text + '"', timeout=timeout)
         stdin.close()
         raw = stdout.read(_MAX_READ)
         err = stderr.read(2000)
         status = stdout.channel.recv_exit_status()
+    except DeviceConnectionError:
+        raise
     except paramiko.AuthenticationException:
         raise DeviceConnectionError("authentication failed")
     except Exception as exc:
@@ -136,7 +167,7 @@ def run_exec(device, creds, command_text, known_hosts=None, timeout=30, sudo=Fal
     err = b""
     try:
         client.connect(device.address, port=device.port, username=creds.username,
-                       password=creds.password, look_for_keys=False, allow_agent=False,
+                       **_auth_args(creds),
                        timeout=10, auth_timeout=15, banner_timeout=15)
         stdin, stdout, stderr = client.exec_command(to_send, timeout=timeout, get_pty=False)
         stdin.close()
@@ -146,6 +177,8 @@ def run_exec(device, creds, command_text, known_hosts=None, timeout=30, sudo=Fal
         else:
             err = stderr.read(2000)
             status = stdout.channel.recv_exit_status()
+    except DeviceConnectionError:
+        raise
     except paramiko.AuthenticationException:
         raise DeviceConnectionError("authentication failed")
     except socket.timeout:
@@ -211,6 +244,7 @@ def run_command(device, creds, command_text, known_hosts=None, timeout=30):
         fast_cli=False,
         session_log=None,
     )
+    params.update(_netmiko_auth(creds))
     conn = None
     try:
         conn = ConnectHandler(**params)

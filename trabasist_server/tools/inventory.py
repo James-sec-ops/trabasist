@@ -41,6 +41,8 @@ class Device:
 class Credentials:
     username: str
     password: str = field(repr=False)
+    key_file: str = ""
+    key_passphrase: str = field(default="", repr=False)
 
 
 def env_path():
@@ -151,12 +153,33 @@ def get_device(name, path=None):
     return inv[name]
 
 
+def keys_dir():
+    return Path(os.environ.get("TRABASIST_KEYS", Path.home() / ".trabasist" / "keys"))
+
+
+def _check_key_file(label, value):
+    try:
+        p = Path(value)
+        ok = p.is_absolute() and p.is_file()
+        inside = ok and PROJECT_ROOT in p.resolve().parents
+    except (OSError, ValueError):
+        ok = inside = False
+    if not ok:
+        raise InventoryError(f"key file for {label} is missing or is not an absolute path")
+    if inside:
+        raise InventoryError(f"key file for {label} is inside the project folder; keep keys outside it")
+
+
 def get_credentials(label):
     if not isinstance(label, str) or not _LABEL_RE.fullmatch(label):
         raise InventoryError("invalid credentials label")
     file_values = dotenv_values(env_path(), interpolate=False)
     user = os.environ.get(f"{label}_USERNAME") or file_values.get(f"{label}_USERNAME")
     password = os.environ.get(f"{label}_PASSWORD") or file_values.get(f"{label}_PASSWORD")
-    if not user or not password:
+    key_file = os.environ.get(f"{label}_KEY_FILE") or file_values.get(f"{label}_KEY_FILE") or ""
+    passphrase = os.environ.get(f"{label}_KEY_PASSPHRASE") or file_values.get(f"{label}_KEY_PASSPHRASE") or ""
+    if key_file:
+        _check_key_file(label, key_file)
+    if not user or not (password or key_file):
         raise InventoryError(f"credentials for {label} are missing from .env")
-    return Credentials(user, password)
+    return Credentials(user, password or "", key_file, passphrase)
