@@ -19,6 +19,7 @@ from trabasist_server.tools.run_plan import get_plan_status as _get_plan_status
 from trabasist_server.tools.lookup_error_code import lookup_error_code as _lookup_error_code
 from trabasist_server.tools.report import report as _report
 from trabasist_server.tools.import_config import import_config as _import_config
+from trabasist_server.tools.list_devices import list_devices as _list_devices
 
 INSTRUCTIONS = (
     "Trabasist is a troubleshooting memory. Work every issue in this order. "
@@ -64,6 +65,7 @@ INSTRUCTIONS = (
     "6) Finish with close_case: the root cause, and the resolution written as numbered "
     "steps that someone else could repeat. "
     "When asked about recurring problems, trends or time to resolve, use report. "
+    "To see which devices exist, with their tag and change mode, use list_devices. "
     "To store a device configuration, ask the person to copy the file into the imports "
     "folder of the Trabasist project, then call import_config with the file name. "
     "Never ask the person to paste a configuration into the chat. "
@@ -234,6 +236,14 @@ def report(days: int | None = None, min_count: int = 2, limit: int = 10) -> dict
 def import_config(filename: str, device: str | None = None, case_id: int | None = None) -> dict:
     """Store a device configuration with passwords, SNMP strings and keys removed. filename is a plain file name (.txt .cfg .conf .config .log .ini, max 512 KB) of a file the person has copied into the imports folder of the Trabasist project; paths are refused. Give a device name, a case_id, or both. Redaction is best-effort: review the returned text and never ask for the original secrets."""
     return _import_config(filename, device, case_id)
+
+
+@mcp.tool()
+def list_devices() -> dict:
+    """List the devices in the inventory: name, platform, tag (lab or production) and change mode
+    (on or off). Read-only. It shows no address, port or login details. Use the name with the
+    other device tools. skipped_entries counts invalid inventory entries that were left out."""
+    return _list_devices()
 
 
 def main() -> None:
