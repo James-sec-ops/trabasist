@@ -260,6 +260,25 @@ table("extending a free argument keeps Tier 2", [
     ("windows", "Restart-Service -Name Spoolerx", 2, "tier2:windows:"),
 ])
 
+# ---- ifconfig: read-only shapes are Tier 1 on Linux ----
+table("ifconfig read-only shapes are Tier 1", [
+    ("linux", "ifconfig", 1, "tier1:linux:ifconfig"),
+    ("linux", "ifconfig -a", 1, "tier1:linux:ifconfig"),
+    ("linux", "ifconfig eth0", 1, "tier1:linux:ifconfig"),
+    ("linux", "ifconfig lo", 1, "tier1:linux:ifconfig"),
+    ("linux", "ifconfig enp0s3", 1, "tier1:linux:ifconfig"),
+])
+table("ifconfig changing, chained or odd shapes stay Tier 3", [
+    ("linux", c, 3, None) for c in [
+        "ifconfig eth0 down", "ifconfig eth0 up", "ifconfig eth0 10.0.0.5",
+        "ifconfig eth0 192.0.2.5 netmask 255.255.255.0", "ifconfig eth0 promisc",
+        "ifconfig -a eth0", "ifconfig -s", "ifconfig -v", "ifconfig -x",
+        "ifconfig ", "ifconfig  eth0", " ifconfig", "IFCONFIG", "Ifconfig",
+        "ifconfig eth0; reboot", "ifconfig | sh", "ifconfig > /tmp/x",
+        "ifconfig $(id)", "sudo ifconfig", "ifconfig " + "a" * 16,
+    ]])
+table("ifconfig is not a Windows command", [("windows", "ifconfig", 3, None)])
+
 # ---- Fuzz ----
 rng = random.Random(1234)
 ALPHABET = list("abcxyz019 -/.:;&|<>`$()\n\r\t\x00'\"{}[]=,@") + ["sudo ", "rm ", "-enc ", "sh "]

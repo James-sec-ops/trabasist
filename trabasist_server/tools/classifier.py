@@ -61,6 +61,9 @@ _WIN_FEATURE_RE = re.compile(
     rf"Install-WindowsFeature -Name ({_FEATURE})( -IncludeManagementTools)?",
     re.ASCII | re.IGNORECASE)
 
+# Tier 1 (read-only): ifconfig with no arguments, -a, or one plain interface name.
+_LINUX_IFCONFIG_RE = re.compile(rf"ifconfig(?: (-a)| ({_IFACE}))?", re.ASCII)
+
 # Tier 1 (read-only): a bounded journal read. Fixed shape only; anything else stays Tier 3.
 _LINUX_JOURNAL_RE = re.compile(
     rf"journalctl(?: -u ({_SVC}))? -n (\d{{1,3}}) --no-pager", re.ASCII)
@@ -119,6 +122,16 @@ def _linux_journal(m):
     return Classification(1, "tier1:linux:journalctl", f"read last {lines} lines of {what}")
 
 
+def _linux_ifconfig(m):
+    if m.group(1):
+        what = "all interfaces"
+    elif m.group(2):
+        what = "interface " + m.group(2)
+    else:
+        what = "the active interfaces"
+    return Classification(1, "tier1:linux:ifconfig", "read " + what)
+
+
 def _windows_service(m):
     verb, svc = m.group(1).lower(), m.group(2)
     if svc.lower() in _WINDOWS_PROTECTED:
@@ -148,6 +161,7 @@ _TIER2 = {
         (_LINUX_PKG_RE, _linux_package),
         (_LINUX_IPADD_RE, _linux_ip_add),
         (_LINUX_JOURNAL_RE, _linux_journal),
+        (_LINUX_IFCONFIG_RE, _linux_ifconfig),
     ],
     "windows": [
         (_WIN_SVC_RE, _windows_service),
