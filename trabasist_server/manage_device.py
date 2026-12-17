@@ -87,15 +87,28 @@ def _v(value):
     return "none" if value == "" else value
 
 
+def _login_kind(device):
+    # Shows only the kind of login. Never a password and never a key path.
+    try:
+        creds = get_credentials(device.credentials)
+    except Exception:
+        return "missing"
+    if creds.key_file and creds.password:
+        return "key+password"
+    if creds.key_file:
+        return "key"
+    return "password"
+
+
 def _show_list(out):
     devices, problems = load_inventory_report(inventory_path())
     if not devices and not problems:
         out("No devices in the inventory.")
         return 0
-    out(f"{'NAME':<20} {'ADDRESS':<20} {'PORT':>5}  {'PLATFORM':<8}  {'TAG':<10} {'CHANGE':<6} MGMT")
+    out(f"{'NAME':<20} {'ADDRESS':<20} {'PORT':>5}  {'PLATFORM':<8}  {'TAG':<10} {'CHANGE':<6} {'LOGIN':<13} MGMT")
     for d in devices.values():
         mode = "on" if d.change_mode else "off"
-        out(f"{d.name:<20} {d.address:<20} {d.port:>5}  {d.platform:<8}  {d.tag:<10} {mode:<6} {d.mgmt_interface or '-'}")
+        out(f"{d.name:<20} {d.address:<20} {d.port:>5}  {d.platform:<8}  {d.tag:<10} {mode:<6} {_login_kind(d):<13} {d.mgmt_interface or '-'}")
     for p in problems:
         out("PROBLEM " + p)
     return 0

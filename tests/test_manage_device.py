@@ -164,6 +164,36 @@ check("list shows devices, tags and the bad entry", code == 0 and "kali-lab" in 
       and "lab" in text and "PROBLEM" in text)
 check("list never shows a password", PW_T not in text and "w1-pass-test" not in text and "mt-pass-test" not in text)
 
+# ---------- CLI: list shows the login method
+d = fresh({"name": "nocred", "address": "10.0.0.9", "platform": "linux", "port": 22, "credentials": "NOCRED"})
+keyf = d / "kali_key"
+keyf.write_text("not a real key", encoding="utf-8")
+with open(d / ".env", "a", encoding="utf-8") as f:
+    f.write("\nKALI_LAB_KEY_FILE='" + str(keyf).replace("\\", "/") + "'\n")
+
+
+def login_of(text, name):
+    for ln in text.splitlines()[1:]:
+        parts = ln.split()
+        if parts and parts[0] == name and len(parts) > 6:
+            return parts[6]
+    return None
+
+
+code, text = go(["list"])
+check("list header has a LOGIN column", "LOGIN" in text.splitlines()[0])
+check("key and saved password show key+password", login_of(text, "kali-lab") == "key+password")
+check("password only shows password", login_of(text, "winserver1") == "password")
+check("no credentials show missing", login_of(text, "nocred") == "missing")
+check("list never prints the key path", str(keyf) not in text and "kali_key" not in text)
+lines = [ln for ln in (d / ".env").read_text(encoding="utf-8").splitlines() if not ln.startswith("KALI_LAB_PASSWORD=")]
+(d / ".env").write_text("\n".join(lines) + "\n", encoding="utf-8")
+code, text = go(["list"])
+check("key without a saved password shows key", login_of(text, "kali-lab") == "key")
+keyf.unlink()
+code, text = go(["list"])
+check("a key file that is gone shows missing", login_of(text, "kali-lab") == "missing")
+
 # ---------- CLI: edit
 d = fresh()
 before = (d / "devices.json").read_text(encoding="utf-8")
